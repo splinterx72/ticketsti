@@ -311,3 +311,11 @@ function test_lee_excel_y_sugiere_columnas_y_tareas_por_fichas(): void
     $id = $svc->crear($t['sup'], tarea_form([$t['a1']], ['meta_unidad' => '', 'equipos_fichas' => '22222', 'equipos_series' => 'F-3, f-1', 'evidencias' => []]), []);
     assert_eq([scalar('SELECT meta_unidad FROM tareas WHERE id = ?', [$id]), (int) scalar('SELECT meta_cantidad FROM tareas WHERE id = ?', [$id])], ['equipos', 3], 'fichas + series sin repetir, meta de equipos');
 }
+
+function test_fechas_de_excel_se_muestran_como_fecha(): void
+{
+    assert_eq(\App\Services\HojaService::fechaExcel('46309'), '14-10-2026', 'serial de Excel → dd-mm-aaaa');
+    assert_eq(\App\Services\HojaService::fechaExcel('46309.5'), '14-10-2026 12:00', 'con hora');
+    assert_eq(\App\Services\HojaService::fechaExcel('324629'), '324629', 'una ficha no es fecha');
+    assert_eq(\App\Services\HojaService::fechaExcel('14/10/2026'), '14/10/2026', 'texto se deja igual');
+}

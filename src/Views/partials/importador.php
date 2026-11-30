@@ -23,6 +23,10 @@
 
     <div class="d-none mt-3" data-imp-panel>
         <div class="row g-2 mb-2" data-imp-config></div>
+        <div class="mb-2">
+            <span class="form-label small mb-1 d-block">Columnas que ves en la lista <span class="text-body-secondary">(marca las que te sirvan, p. ej. el nombre del usuario)</span></span>
+            <div class="d-flex flex-wrap gap-1" data-imp-ver></div>
+        </div>
         <div class="row g-2 mb-2">
             <div class="col-sm-4">
                 <label class="form-label small mb-1">Filtrar por columna <span class="text-body-secondary">(p. ej. Servicio)</span></label>
@@ -30,7 +34,10 @@
             </div>
             <div class="col-sm-4">
                 <label class="form-label small mb-1">Valor</label>
-                <select class="form-select form-select-sm" data-imp-filtro-val disabled><option value="">Todos</option></select>
+                <div class="d-flex gap-1">
+                    <select class="form-select form-select-sm" data-imp-filtro-val disabled><option value="">Todos</option></select>
+                    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" data-imp-quitar-filtro title="Quitar filtro y búsqueda">Quitar</button>
+                </div>
             </div>
             <div class="col-sm-4">
                 <label class="form-label small mb-1">Buscar</label>

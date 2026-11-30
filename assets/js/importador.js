@@ -24,6 +24,7 @@
         var seleccion = [];             // índices de fila elegidos (en orden)
         var mapa = {};                  // contrato: campo → índice de columna
         var claveCol = 0, claveTipo = 'serie';
+        var ver = [];                   // columnas visibles además de la clave
 
         function error(msg) { q('[data-imp-error]').textContent = msg || ''; }
 
@@ -63,7 +64,12 @@
             if (permitirVacio) { s.appendChild(opcion('', '— No viene —')); }
             datos.columnas.forEach(function (c, i) { s.appendChild(opcion(String(i), c)); });
             s.value = valor === null || valor === undefined ? '' : String(valor);
-            s.addEventListener('change', function () { alCambiar(s.value === '' ? null : parseInt(s.value, 10)); pintarListado(); pintarSeleccion(); });
+            s.addEventListener('change', function () {
+                alCambiar(s.value === '' ? null : parseInt(s.value, 10));
+                var k = columnaClave();
+                if (ver.indexOf(k) !== -1) { ver.splice(ver.indexOf(k), 1); }
+                pintarVer(); pintarListado(); pintarSeleccion();
+            });
             col.appendChild(s);
             return col;
         }
@@ -89,17 +95,16 @@
                 cont.appendChild(selectorColumna('Columna a usar', claveCol, false, function (v) { claveCol = v; }));
                 var col = el('div', 'col-sm-8');
                 col.appendChild(el('span', 'form-label small mb-1 d-block', 'Esa columna trae'));
+                var nombre = 'imp_tipo_' + Math.random().toString(36).slice(2, 9);
                 ['serie', 'ficha'].forEach(function (t) {
                     var w = el('div', 'form-check form-check-inline');
-                    var r = el('input', 'form-check-input'); r.type = 'radio'; r.name = 'imp_tipo_' + Math.random().toString(36).slice(2, 7); r.value = t;
+                    var r = el('input', 'form-check-input'); r.type = 'radio'; r.name = nombre; r.value = t; r.id = nombre + '_' + t;
                     r.checked = claveTipo === t;
                     r.addEventListener('change', function () { claveTipo = t; pintarSeleccion(); });
                     var l = el('label', 'form-check-label', t === 'serie' ? 'Series de equipos' : 'Fichas de usuarios (todos sus equipos)');
+                    l.htmlFor = r.id;
                     w.appendChild(r); w.appendChild(l); col.appendChild(w);
                 });
-                // los radios deben compartir nombre
-                var nombre = 'imp_tipo_' + Math.random().toString(36).slice(2, 9);
-                col.querySelectorAll('input[type=radio]').forEach(function (r) { r.name = nombre; });
                 cont.appendChild(col);
             }
             var fc = q('[data-imp-filtro-col]');
@@ -107,6 +112,44 @@
             datos.columnas.forEach(function (c, i) { fc.appendChild(opcion(String(i), c)); });
             if (sug.servicio !== null && sug.servicio !== undefined) { fc.value = String(sug.servicio); }
             valoresFiltro();
+            verPorOmision();
+        }
+
+        // Columnas visibles por omisión: ficha, la que sigue a la ficha (suele ser el nombre
+        // del usuario), modelo y fecha; el usuario las cambia con los botones.
+        function verPorOmision() {
+            var k = columnaClave(), sug = datos.sugeridas || {}, cand = [];
+            var buscar = function (txt) {
+                var r = null;
+                datos.columnas.forEach(function (c, i) { if (r === null && sinAcentos(c).indexOf(txt) !== -1) { r = i; } });
+                return r;
+            };
+            if (sug.ficha !== null && sug.ficha !== undefined) {
+                cand.push(sug.ficha);
+                if (sug.ficha + 1 < datos.columnas.length) { cand.push(sug.ficha + 1); }
+            }
+            cand.push(buscar('modelo'), buscar('fecha'));
+            ver = [];
+            cand.forEach(function (c) { if (c !== null && c !== k && ver.indexOf(c) === -1 && ver.length < 4) { ver.push(c); } });
+            datos.columnas.forEach(function (c, i) { if (ver.length < 3 && i !== k && ver.indexOf(i) === -1) { ver.push(i); } });
+            pintarVer();
+        }
+
+        function pintarVer() {
+            var cont = q('[data-imp-ver]'), k = columnaClave(), grupo = 'impver' + Math.random().toString(36).slice(2, 8);
+            cont.textContent = '';
+            datos.columnas.forEach(function (c, i) {
+                if (i === k) { return; }
+                var id = grupo + '_' + i;
+                var cb = el('input', 'btn-check'); cb.type = 'checkbox'; cb.id = id; cb.checked = ver.indexOf(i) !== -1; cb.autocomplete = 'off';
+                cb.addEventListener('change', function () {
+                    if (cb.checked) { ver.push(i); } else { ver.splice(ver.indexOf(i), 1); }
+                    ver.sort(function (a, b) { return a - b; });
+                    pintarListado(); pintarSeleccion();
+                });
+                var l = el('label', 'btn btn-sm btn-outline-primary', c); l.htmlFor = id;
+                cont.appendChild(cb); cont.appendChild(l);
+            });
         }
 
         function valoresFiltro() {
@@ -136,9 +179,8 @@
         }
 
         function columnasVista() {
-            var k = columnaClave(), cols = [k];
-            datos.columnas.forEach(function (c, i) { if (i !== k && cols.length < 4) { cols.push(i); } });
-            return cols;
+            var k = columnaClave();
+            return [k].concat(ver.filter(function (i) { return i !== k; }));
         }
 
         function pintarListado() {
@@ -157,13 +199,18 @@
                 if (cb.disabled) { fila.classList.add('text-body-secondary'); }
                 tbody.appendChild(fila);
             });
-            q('[data-imp-conteo]').textContent = vis.length + ' de ' + datos.filas.length + ' filas' + (vis.length > 1500 ? ' (se muestran 1500)' : '');
+            var k = columnaClave(), vacias = datos.filas.filter(function (f) { return k === null || limpio(f[k]) === ''; }).length;
+            var fc = q('[data-imp-filtro-col]'), fv = q('[data-imp-filtro-val]');
+            q('[data-imp-conteo]').textContent = vis.length + ' de ' + datos.filas.length + ' filas'
+                + (fc.value !== '' && fv.value !== '' ? ' · filtro: ' + datos.columnas[parseInt(fc.value, 10)] + ' = ' + fv.value : '')
+                + (vacias ? ' · ' + vacias + ' sin ' + datos.columnas[k] : '')
+                + (vis.length > 1500 ? ' (se muestran 1500)' : '');
             q('[data-imp-todos]').checked = false;
         }
 
         function etiqueta(i) {
             var f = datos.filas[i], k = columnaClave(), otras = [];
-            columnasVista().slice(1, 3).forEach(function (c) { if (limpio(f[c])) { otras.push(limpio(f[c])); } });
+            columnasVista().slice(1, 4).forEach(function (c) { if (limpio(f[c])) { otras.push(limpio(f[c])); } });
             return limpio(f[k]) + (otras.length ? ' · ' + otras.join(' · ') : '');
         }
 
@@ -220,8 +267,13 @@
         }
 
         q('[data-imp-leer]').addEventListener('click', leer);
+        // Al elegir (o cambiar) el archivo se lee de inmediato, empezando por la primera hoja.
+        q('[data-imp-archivo]').addEventListener('change', function () { q('[data-imp-hoja]').value = ''; q('[data-imp-hoja]').textContent = ''; leer(); });
         q('[data-imp-hoja]').addEventListener('change', leer);
         q('[data-imp-filtro-col]').addEventListener('change', function () { valoresFiltro(); pintarListado(); });
+        q('[data-imp-quitar-filtro]').addEventListener('click', function () {
+            q('[data-imp-filtro-col]').value = ''; q('[data-imp-buscar]').value = ''; valoresFiltro(); pintarListado();
+        });
         q('[data-imp-filtro-val]').addEventListener('change', pintarListado);
         q('[data-imp-buscar]').addEventListener('input', pintarListado);
         q('[data-imp-todos]').addEventListener('change', function (ev) {

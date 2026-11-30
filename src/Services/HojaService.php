@@ -85,6 +85,16 @@ final class HojaService
         if ($columnas === null) {
             throw new ValidationException(['El archivo está vacío.']);
         }
+        // Columnas de fecha: Excel guarda las fechas como número de serie (p. ej. 46309) → dd-mm-aaaa.
+        foreach ($columnas as $i => $c) {
+            $n = self::compactar($c);
+            if (!str_contains($n, 'fecha') && !str_contains($n, 'date')) {
+                continue;
+            }
+            foreach ($datos as $k => $fila) {
+                $datos[$k][$i] = self::fechaExcel($fila[$i]);
+            }
+        }
         return [
             'hojas' => $hojas, 'hoja' => $hoja, 'columnas' => $columnas, 'filas' => $datos,
             'total' => $total, 'truncado' => $total > self::MAX_FILAS,
@@ -112,6 +122,20 @@ final class HojaService
             }
         }
         return null;
+    }
+
+    /** Serial de Excel (días desde 1899-12-30) → dd-mm-aaaa [hh:mm]; cualquier otro valor se deja igual. */
+    public static function fechaExcel(string $v): string
+    {
+        if (preg_match('/^\d{4,5}(\.\d+)?$/', $v) !== 1 || (float) $v < 20000 || (float) $v > 80000) {
+            return $v;
+        }
+        $f = SimpleXLSX::excelSerialToDateTime((float) $v);
+        $ts = strtotime($f);
+        if ($ts === false) {
+            return $v;
+        }
+        return date(str_contains($v, '.') && date('H:i', $ts) !== '00:00' ? 'd-m-Y H:i' : 'd-m-Y', $ts);
     }
 
     /** Minúsculas, sin acentos ni signos: "Número de Serie" → "numerodeserie". */
