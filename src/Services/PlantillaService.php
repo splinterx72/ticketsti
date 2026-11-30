@@ -112,7 +112,7 @@ final class PlantillaService
         return [
             '{nombre}' => (string) $u['nombre'], '{ficha}' => (string) $u['ficha'],
             '{folio}' => (string) $t['folio'], '{titulo}' => (string) $t['titulo'], '{instalacion}' => (string) ($t['instalacion'] ?? ''),
-            '{agente}' => (string) ($remitente['nombre'] ?? ''), '{fecha}' => date('d/m/Y'),
+            '{agente}' => (string) ($remitente['nombre'] ?? ''), '{fecha}' => date('d-m-Y'),
         ];
     }
 

@@ -204,7 +204,8 @@ final class ReporteController extends Controller
             'Ficha', 'Solicitante', 'Agente', 'Serie', 'Componente', 'Hostname', 'Discrepancia ubicación', 'Horas de resolución'], ',', '"', '');
         while ($r = $stmt->fetch()) {
             fputcsv($out, [
-                $r['folio'], $r['creado_en'], $r['cerrado_en'] ?? '', tipo_label((string) $r['tipo_ticket']), $r['categoria'] ?? '',
+                $r['folio'], date('d-m-Y H:i', (int) strtotime((string) $r['creado_en'])),
+                $r['cerrado_en'] !== null ? date('d-m-Y H:i', (int) strtotime((string) $r['cerrado_en'])) : '', tipo_label((string) $r['tipo_ticket']), $r['categoria'] ?? '',
                 Catalog::PRIORIDADES[$r['prioridad']] ?? $r['prioridad'], self::safeCell((string) $r['titulo']), $r['estado'], $r['departamento'],
                 $r['ficha'], self::safeCell((string) $r['solicitante']), $r['agente'] ?? '', $r['serie'] ?? '',
                 componente_label((string) $r['componente_afectado']), $r['hostname_reportado'] ?? '',

@@ -185,13 +185,13 @@ $rolLabel = \App\Core\Roles::LABELS;
                 <?php if (!in_array($authUser['rol'], \App\Core\Roles::SUPERVISION, true)): ?>
                     <span class="ms-sm-auto d-inline-flex align-items-center gap-1" title="Tu disponibilidad la cambia tu supervisor">
                         <i class="bi <?= e($icoEstado) ?>" aria-hidden="true"></i>
-                        <span class="user-context-text"><?= e(\App\Services\AsignadorService::ESTADOS[$miEstado['estado']]) ?><?= $miEstado['hasta'] !== null ? ' hasta ' . e(date('d/m', (int) strtotime((string) $miEstado['hasta']))) : '' ?></span>
+                        <span class="user-context-text"><?= e(\App\Services\AsignadorService::ESTADOS[$miEstado['estado']]) ?><?= $miEstado['hasta'] !== null ? ' hasta ' . e(date('d-m', (int) strtotime((string) $miEstado['hasta']))) : '' ?></span>
                     </span>
                 <?php else: ?>
                 <div class="dropdown ms-sm-auto">
                     <button class="btn btn-sm btn-link p-0 text-decoration-none d-inline-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Mi disponibilidad para recibir tickets">
                         <i class="bi <?= e($icoEstado) ?>" aria-hidden="true"></i>
-                        <span class="user-context-text"><?= e(\App\Services\AsignadorService::ESTADOS[$miEstado['estado']]) ?><?= $miEstado['hasta'] !== null ? ' hasta ' . e(date('d/m', (int) strtotime((string) $miEstado['hasta']))) : '' ?></span>
+                        <span class="user-context-text"><?= e(\App\Services\AsignadorService::ESTADOS[$miEstado['estado']]) ?><?= $miEstado['hasta'] !== null ? ' hasta ' . e(date('d-m', (int) strtotime((string) $miEstado['hasta']))) : '' ?></span>
                         <i class="bi bi-chevron-down small" aria-hidden="true"></i>
                     </button>
                     <form method="post" action="<?= e(url('/ti/mi-estado')) ?>" class="dropdown-menu p-3" style="min-width: 16rem;">

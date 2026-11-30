@@ -261,7 +261,7 @@ final class GarantiaService
         if ($value === '') {
             return null;
         }
-        foreach (['Y-m-d', 'd/m/Y'] as $format) {
+        foreach (['Y-m-d', 'd/m/Y', 'd-m-Y'] as $format) {
             $d = DateTimeImmutable::createFromFormat('!' . $format, $value);
             $err = DateTimeImmutable::getLastErrors();
             if ($d !== false && ($err === false || ($err['warning_count'] === 0 && $err['error_count'] === 0))) {

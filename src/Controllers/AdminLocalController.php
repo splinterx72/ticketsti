@@ -51,7 +51,7 @@ final class AdminLocalController extends Controller
         }
         Auth::refrescar();
         $vence = AdminLocalService::vence($this->input('fecha'));
-        Session::flash('success', 'Cambio registrado. La próxima vez vence el ' . date('d/m/Y', (int) strtotime((string) $vence)) . '.');
+        Session::flash('success', 'Cambio registrado. La próxima vez vence el ' . date('d-m-Y', (int) strtotime((string) $vence)) . '.');
         redirect('/');
     }
 

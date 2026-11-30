@@ -73,7 +73,7 @@ if (!function_exists('redirect')) {
 }
 
 if (!function_exists('fecha_mx')) {
-    /** Formatea una fecha/hora de BD a d/m/Y H:i. */
+    /** Formatea una fecha/hora de BD a dd-mm-aaaa hh:mm. */
     function fecha_mx(?string $value, bool $withTime = true): string
     {
         if ($value === null || $value === '') {
@@ -83,7 +83,7 @@ if (!function_exists('fecha_mx')) {
         if ($ts === false) {
             return e($value);
         }
-        return date($withTime ? 'd/m/Y H:i' : 'd/m/Y', $ts);
+        return date($withTime ? 'd-m-Y H:i' : 'd-m-Y', $ts);
     }
 }
 
@@ -166,7 +166,7 @@ if (!function_exists('hace')) {
             $diff < 3600      => 'hace ' . intdiv($diff, 60) . ' min',
             $diff < 86400     => 'hace ' . intdiv($diff, 3600) . ' h',
             $diff < 86400 * 30 => 'hace ' . intdiv($diff, 86400) . ' día' . (intdiv($diff, 86400) === 1 ? '' : 's'),
-            default           => date('d/m/Y', $ts),
+            default           => date('d-m-Y', $ts),
         };
     }
 }

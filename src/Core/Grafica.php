@@ -54,7 +54,7 @@ final class Grafica
         }
         foreach ($dias as $i => $d) {
             if (($i % 7 === 0 && $n - 1 - $i >= 4) || $i === $n - 1) {
-                $svg .= '<text x="' . round($x($i), 1) . '" y="' . ($h - 8) . '" class="graf-eje" text-anchor="middle">' . e(date('d/m', (int) strtotime($d))) . '</text>';
+                $svg .= '<text x="' . round($x($i), 1) . '" y="' . ($h - 8) . '" class="graf-eje" text-anchor="middle">' . e(date('d-m', (int) strtotime($d))) . '</text>';
             }
         }
         foreach ($series as [$nombre, $color, $valores]) {
@@ -71,7 +71,7 @@ final class Grafica
         // Capa de interacción: una columna por día con guía, puntos y detalle.
         $ancho = ($w - $izq - $der) / max(1, $n - 1);
         foreach ($dias as $i => $d) {
-            $detalle = date('d/m/Y', (int) strtotime($d)) . ': ' . implode(' · ', array_map(
+            $detalle = date('d-m-Y', (int) strtotime($d)) . ': ' . implode(' · ', array_map(
                 static fn (array $s): string => $s[0] . ' ' . (int) ($s[2][$i] ?? 0),
                 $series
             ));
@@ -97,7 +97,7 @@ final class Grafica
         }
         $tabla .= '</tr></thead><tbody>';
         foreach (array_reverse($dias, true) as $i => $d) {
-            $tabla .= '<tr><td>' . e(date('d/m/Y', (int) strtotime($d))) . '</td>';
+            $tabla .= '<tr><td>' . e(date('d-m-Y', (int) strtotime($d))) . '</td>';
             foreach ($series as [, , $valores]) {
                 $tabla .= '<td class="text-end">' . (int) ($valores[$i] ?? 0) . '</td>';
             }

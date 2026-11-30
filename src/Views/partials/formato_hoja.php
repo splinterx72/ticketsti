@@ -92,7 +92,7 @@ $leyenda = \App\Services\FormatoService::leyendaFirma($c);
             </tr>
             <tr class="fecha">
                 <?php foreach (['usuario', 'responsable', 'ti'] as $rol): $fi = $firmas[$rol] ?? null; ?>
-                    <td><?= $fi ? e(date('d/m/Y', (int) strtotime((string) $fi['firmado_en']))) : '&nbsp;' ?></td>
+                    <td><?= $fi ? e(date('d-m-Y', (int) strtotime((string) $fi['firmado_en']))) : '&nbsp;' ?></td>
                 <?php endforeach; ?>
             </tr>
         </table>

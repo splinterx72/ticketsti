@@ -246,7 +246,7 @@ final class Notifier
             'Prioridad'   => ucfirst((string) $t['prioridad']),
             'Instalación' => (string) ($t['instalacion'] ?? 'Sin instalación'),
             'Agente'      => (string) ($t['agente'] ?? 'Sin asignar'),
-            'Creado'      => date('d/m/Y H:i', (int) strtotime((string) $t['creado_en'])),
+            'Creado'      => date('d-m-Y H:i', (int) strtotime((string) $t['creado_en'])),
         ];
         foreach (self::unicos($destinos) as $email) {
             self::queue(
@@ -270,7 +270,7 @@ final class Notifier
         };
         $bloqueado = $dias <= \App\Services\AdminLocalService::DIAS_BLOQUEO;
         $url = self::baseUrl() . '/admin-local';
-        $datos = ['Vencimiento' => date('d/m/Y', (int) strtotime($vence))];
+        $datos = ['Vencimiento' => date('d-m-Y', (int) strtotime($vence))];
 
         self::queue(
             (string) $u['email'],
@@ -310,7 +310,7 @@ final class Notifier
             return;
         }
         $datos = [
-            'Folio' => (string) $t['folio'], 'Entrega' => date('d/m/Y H:i', (int) strtotime((string) $t['entrega_en'])),
+            'Folio' => (string) $t['folio'], 'Entrega' => date('d-m-Y H:i', (int) strtotime((string) $t['entrega_en'])),
             'Prioridad' => ucfirst((string) $t['prioridad']), 'Asigna' => (string) ($t['supervisor_nombre'] ?? ''),
         ];
         if ($t['evidencias'] !== []) {
@@ -371,7 +371,7 @@ final class Notifier
             (string) $row['email'],
             "[{$row['folio']}] La tarea vence mañana: {$row['titulo']}",
             'Tu tarea vence mañana',
-            "La entrega de \"{$row['titulo']}\" vence el " . date('d/m/Y H:i', (int) strtotime((string) $row['entrega_en'])) . '.',
+            "La entrega de \"{$row['titulo']}\" vence el " . date('d-m-Y H:i', (int) strtotime((string) $row['entrega_en'])) . '.',
             [],
             self::baseUrl() . '/tareas/' . (int) $row['tarea_id'],
             'Ver tarea'
@@ -447,7 +447,7 @@ final class Notifier
         [$text, $html] = self::render(
             'Correo de prueba',
             'Si recibiste este mensaje, los avisos por correo de la Mesa de Ayuda TI funcionan correctamente.',
-            ['Método' => $mailer->driver(), 'Enviado' => date('d/m/Y H:i')],
+            ['Método' => $mailer->driver(), 'Enviado' => date('d-m-Y H:i')],
             self::baseUrl(),
             'Abrir Mesa de Ayuda'
         );
@@ -657,8 +657,8 @@ final class Notifier
             'Asunto'     => (string) $t['titulo'],
             'Tipo'       => tipo_label((string) $t['tipo_ticket']),
             'Prioridad'  => ucfirst((string) $t['prioridad']),
-            'Límite de primera atención' => date('d/m/Y H:i', (int) strtotime($sla['vence_respuesta'])),
-            'Límite de resolución'       => date('d/m/Y H:i', (int) strtotime($sla['vence_resolucion'])),
+            'Límite de primera atención' => date('d-m-Y H:i', (int) strtotime($sla['vence_respuesta'])),
+            'Límite de resolución'       => date('d-m-Y H:i', (int) strtotime($sla['vence_resolucion'])),
             'Descripción' => mb_strlen((string) $t['descripcion']) > 1500 ? mb_substr((string) $t['descripcion'], 0, 1500) . '…' : (string) $t['descripcion'],
             // Solicitante
             'Solicitante' => (string) $t['solicitante_nombre'],
@@ -704,7 +704,7 @@ final class Notifier
             }
             $gar = (new \App\Services\GarantiaService($pdo))->activasDeEquipo((int) $t['equipo_id']);
             $d['Garantía'] = $gar === [] ? 'Sin garantía vigente'
-                : implode('; ', array_map(static fn (array $g): string => $g['proveedor'] . ' (vence ' . date('d/m/Y', (int) strtotime((string) $g['fecha_vencimiento'])) . ')', $gar));
+                : implode('; ', array_map(static fn (array $g): string => $g['proveedor'] . ' (vence ' . date('d-m-Y', (int) strtotime((string) $g['fecha_vencimiento'])) . ')', $gar));
         } else {
             $d['Equipo'] = 'Sin equipo / incidencia general';
         }
