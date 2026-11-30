@@ -26,6 +26,7 @@ final class ModuloService
         'plantillas' => 'agente_ti,supervisor,coordinador',
         'formatos'   => 'usuario,agente_ti,supervisor,coordinador',
         'resguardo'  => 'agente_ti,supervisor,coordinador',
+        'contratos'  => 'agente_ti,supervisor,coordinador',
     ];
 
     /** Roles a los que puede darse cada módulo (el resto depende de funciones que esos roles no tienen). */
@@ -39,6 +40,7 @@ final class ModuloService
         'plantillas' => ['agente_ti', 'supervisor', 'coordinador'],
         'formatos'   => ['usuario', 'agente_ti', 'supervisor', 'coordinador'],
         'resguardo'  => ['agente_ti', 'supervisor', 'coordinador'],
+        'contratos'  => ['agente_ti', 'supervisor', 'coordinador'],
     ];
 
     /** @var array<string, array{activo: bool, roles: list<string>}>|null */

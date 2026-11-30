@@ -290,3 +290,24 @@ function test_lista_de_equipos_un_ticket_por_equipo_o_solo_registro(): void
     assert_eq([$d['hecho'], $d['meta_total'], $d['porcentaje']], [4, 4, 100], 'avance de la tarea por la lista');
     assert_eq((int) $svc->asignadasPor($t['sup'])[0]['lista_hecho'], 4, 'la lista del supervisor trae lo intervenido');
 }
+
+function test_lee_excel_y_sugiere_columnas_y_tareas_por_fichas(): void
+{
+    $h = (new \App\Services\HojaService())->leer(ROOT_PATH . '/tests/fixtures/lote_prueba.xlsx', 'lote_prueba.xlsx');
+    assert_eq($h['hojas'], ['Lote noviembre', 'Otra'], 'lista las hojas');
+    assert_eq($h['columnas'], ['Número de Serie', 'Ficha', 'Servicio', 'Observación'], 'encabezados');
+    assert_eq([$h['total'], count($h['filas'])], [4, 4], 'omite filas vacías');
+    assert_eq($h['sugeridas'], ['serie' => 0, 'ficha' => 1, 'servicio' => 2], 'sugiere serie, ficha y servicio');
+    assert_eq((new \App\Services\HojaService())->leer(ROOT_PATH . '/tests/fixtures/lote_prueba.xlsx', 'lote_prueba.xlsx', 1)['columnas'], ['x'], 'otra hoja');
+    assert_throws(ValidationException::class, fn () => (new \App\Services\HojaService())->leer(__FILE__, 'viejo.xls'), '.xls no soportado');
+
+    $t = equipo_tareas();
+    $svc = new TareaService(test_pdo());
+    $u = usuario('22222');
+    equipo_geca($u, 'F-1');
+    equipo_geca($u, 'F-2');
+    equipo_geca(usuario('44444'), 'F-3');
+    assert_throws(ValidationException::class, fn () => $svc->crear($t['sup'], tarea_form([$t['a1']], ['meta_unidad' => '', 'equipos_fichas' => "22222\n99999", 'evidencias' => []]), []), 'ficha sin equipos');
+    $id = $svc->crear($t['sup'], tarea_form([$t['a1']], ['meta_unidad' => '', 'equipos_fichas' => '22222', 'equipos_series' => 'F-3, f-1', 'evidencias' => []]), []);
+    assert_eq([scalar('SELECT meta_unidad FROM tareas WHERE id = ?', [$id]), (int) scalar('SELECT meta_cantidad FROM tareas WHERE id = ?', [$id])], ['equipos', 3], 'fichas + series sin repetir, meta de equipos');
+}

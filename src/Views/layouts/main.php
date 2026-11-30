@@ -70,6 +70,7 @@ $rolLabel = \App\Core\Roles::LABELS;
                             modulo('inventario') ? ['/ti/equipos', 'bi-pc-display', 'Inventario'] : null,
                             modulo('garantias') ? ['/ti/garantias', 'bi-shield-check', 'Garantías'] : null,
                             modulo('resguardo') ? ['/resguardo', 'bi-box-seam', 'Resguardo de equipos'] : null,
+                            modulo('contratos') ? ['/contratos', 'bi-file-earmark-ruled', 'Equipos x Contrato'] : null,
                             modulo('resguardo') ? ['/resguardo/disponibles', 'bi-check2-square', 'Equipos disponibles'] : null,
                             modulo('bitlocker') ? ['/bitlocker', 'bi-key', 'BitLocker'] : null,
                             modulo('reportes') ? ['/ti/reportes', 'bi-bar-chart', 'Reportes'] : null,
@@ -247,5 +248,6 @@ $rolLabel = \App\Core\Roles::LABELS;
 <script src="<?= e(asset('js/ubicacion-picker.js')) ?>"></script>
 <script src="<?= e(asset('js/app.js')) ?>"></script>
 <script src="<?= e(asset('js/firma.js')) ?>"></script>
+<script src="<?= e(asset('js/importador.js')) ?>"></script>
 </body>
 </html>

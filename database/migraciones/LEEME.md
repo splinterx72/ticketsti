@@ -20,6 +20,7 @@ completo.
 | `2026-12-04_tareas_reportes.sql` | Categorías y tickets de TI | Tareas con reportes | Meta de la tarea (equipos, usuarios u otro), hoja de reportes de avance con cantidad y evidencias, % de avance y aviso al supervisor al 100 % |
 | `2026-12-05_resguardo.sql` | Tareas con reportes | Resguardo de equipos | Recepción de equipos que dejan los trabajadores (componentes y accesorios, acta GECA escaneada), estados del equipo y disponibles para asignar; módulo `resguardo` |
 | `2026-12-06_tarea_equipos.sql` | Resguardo de equipos | Equipos de una tarea | Lista de series de una tarea (meta "Equipos"); el agente los marca como intervenidos y se genera un ticket por equipo si lo pide |
+| `2026-12-07_equipos_contrato.sql` | Equipos de una tarea | Equipos x Contrato | Contratos con vigencia y renovación, sus equipos (aunque no estén en el GECA), seguimiento al vencer (ubicado, carta de baja, pase de salida, retirado) y sus documentos; módulo `contratos` |
 
 ## Cómo aplicar una migración (phpMyAdmin en cPanel)
 

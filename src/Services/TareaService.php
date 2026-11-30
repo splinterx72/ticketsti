@@ -107,9 +107,15 @@ final class TareaService
         $metaCant = (int) ($in['meta_cantidad'] ?? 0);
         // Meta "Equipos" con lista de series: la meta es el número de equipos de la lista.
         $listaEquipos = [];
-        if ($unidad === 'equipos' && trim((string) ($in['equipos_series'] ?? '')) !== '' && $this->conLista()) {
+        $hayLista = trim((string) ($in['equipos_series'] ?? '')) !== '' || trim((string) ($in['equipos_fichas'] ?? '')) !== '';
+        if ($hayLista && $this->conLista()) {
+            $unidad = 'equipos';   // series o fichas = meta de equipos
             try {
-                $listaEquipos = (new TicketService($this->pdo))->resolverEquipos([], (string) $in['equipos_series']);
+                $porSerie = (new TicketService($this->pdo))->resolverEquipos([], (string) ($in['equipos_series'] ?? ''));
+                $listaEquipos = array_values(array_unique(array_merge($porSerie, $this->equiposDeFichas((string) ($in['equipos_fichas'] ?? '')))));
+                if (count($listaEquipos) > TicketService::MAX_EQUIPOS) {
+                    throw new ValidationException(['Una tarea admite hasta ' . TicketService::MAX_EQUIPOS . ' equipos en su lista.']);
+                }
                 $metaCant = count($listaEquipos);
             } catch (ValidationException $e) {
                 $listaErrores = $e->errors();
@@ -485,6 +491,35 @@ final class TareaService
             $completa = $completa || ($r['tarea_completa'] ?? null) !== null;
         }
         return ['tickets' => $tickets, 'completa' => $completa];
+    }
+
+    /**
+     * Equipos vigentes de las fichas pegadas (una por línea, o separadas por
+     * coma, punto y coma o espacio). Ficha desconocida o sin equipos = error.
+     *
+     * @return list<int>
+     */
+    public function equiposDeFichas(string $texto): array
+    {
+        $fichas = array_values(array_unique(array_filter(array_map(
+            static fn (string $s): string => strtoupper(trim($s)),
+            preg_split('/[\s,;]+/u', $texto) ?: []
+        ), static fn (string $s): bool => $s !== '')));
+        $out = [];
+        $sinEquipos = [];
+        $st = $this->pdo->prepare('SELECT e.id FROM equipos e JOIN usuarios u ON u.id = e.usuario_id WHERE u.ficha = ? AND e.vigente_en_geca = 1');
+        foreach ($fichas as $f) {
+            $st->execute([$f]);
+            $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+            if ($ids === []) {
+                $sinEquipos[] = $f;
+            }
+            $out = array_merge($out, $ids);
+        }
+        if ($sinEquipos !== []) {
+            throw new ValidationException(['Estas fichas no existen o no tienen equipos vigentes en el GECA: ' . implode(', ', array_slice($sinEquipos, 0, 20)) . (count($sinEquipos) > 20 ? '…' : '') . '.']);
+        }
+        return $out;
     }
 
     /** Suma de lo atendido en la hoja de reportes. */

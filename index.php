@@ -9,6 +9,8 @@ declare(strict_types=1);
  */
 
 use App\Config\Database;
+use App\Controllers\ContratoController;
+use App\Controllers\ImportarController;
 use App\Controllers\ResguardoController;
 use App\Controllers\CategoriaController;
 use App\Controllers\AdminLocalController;
@@ -189,6 +191,7 @@ if (!$installMode) {
     $router->post('/formatos/{id}/cancelar', [FormatoController::class, 'cancelar']);
     $router->post('/formatos/{id}/inventario', [FormatoController::class, 'inventario']);
     $router->get('/ti/equipos/buscar', [TiController::class, 'buscarEquipos']);
+    $router->post('/importar/hoja', [ImportarController::class, 'hoja']);
     $router->post('/ti/mi-estado', [TiController::class, 'myStatus']);
 
     // Mi cuenta.
@@ -251,6 +254,15 @@ if (!$installMode) {
     $router->post('/ti/formatos/{id}', [FormatoAdminController::class, 'update']);
     $router->get('/ti/modulos', [ModuloController::class, 'index']);
     $router->post('/ti/modulos', [ModuloController::class, 'save']);
+    $router->get('/contratos', [ContratoController::class, 'index']);
+    $router->post('/contratos', [ContratoController::class, 'store']);
+    $router->post('/contratos/textos', [ContratoController::class, 'textos']);
+    $router->get('/contratos/documento/{id}', [ContratoController::class, 'documento']);
+    $router->get('/contratos/{id}', [ContratoController::class, 'show']);
+    $router->post('/contratos/{id}', [ContratoController::class, 'update']);
+    $router->post('/contratos/{id}/equipos', [ContratoController::class, 'equipos']);
+    $router->post('/contratos/{id}/accion', [ContratoController::class, 'accion']);
+    $router->post('/contratos/{id}/renovar', [ContratoController::class, 'renovar']);
     $router->get('/resguardo', [ResguardoController::class, 'index']);
     $router->get('/resguardo/disponibles', [ResguardoController::class, 'disponibles']);
     $router->get('/resguardo/recibir', [ResguardoController::class, 'recibir']);

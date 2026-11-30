@@ -92,7 +92,9 @@ $accept = '.' . implode(',.', array_keys(\App\Services\ArchivoService::PERMITIDO
                         <?php if ($conLista ?? false): ?>
                             <label class="form-label small fw-semibold mt-3 mb-1" for="equipos_series">Series de los equipos <span class="fw-normal text-body-secondary">(solo con "Equipos"; una por línea)</span></label>
                             <textarea class="form-control font-monospace" id="equipos_series" name="equipos_series" rows="4" spellcheck="false" placeholder="5CG1234XYZ&#10;5CG5678ABC"><?= e($old['equipos_series'] ?? '') ?></textarea>
-                            <div class="form-text">Si las capturas, la meta es el número de equipos de la lista y los agentes los marcan uno por uno al intervenirlos (con un ticket por equipo si lo eligen).</div>
+                            <label class="form-label small fw-semibold mt-2 mb-1" for="equipos_fichas">Fichas de usuarios <span class="fw-normal text-body-secondary">(se agregan todos sus equipos vigentes)</span></label>
+                            <textarea class="form-control font-monospace" id="equipos_fichas" name="equipos_fichas" rows="2" spellcheck="false" placeholder="123456"><?= e($old['equipos_fichas'] ?? '') ?></textarea>
+                            <div class="form-text">Si capturas series o fichas, la meta es el número de equipos de la lista y los agentes los marcan uno por uno al intervenirlos (con un ticket por equipo si lo eligen). También puedes traerlos de un Excel (abajo).</div>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -113,6 +115,14 @@ $accept = '.' . implode(',.', array_keys(\App\Services\ArchivoService::PERMITIDO
             </div>
         </div>
     </div>
+    <?php if ($conLista ?? false): ?>
+        <div class="mt-4">
+            <?= partial('importador', [
+                'modo' => 'clave', 'titulo' => 'Traer equipos de un Excel (por serie o por ficha)',
+                'destinos' => ['serie' => 'equipos_series', 'ficha' => 'equipos_fichas'],
+            ]) ?>
+        </div>
+    <?php endif; ?>
     <div class="d-flex justify-content-end mt-4">
         <button type="submit" class="btn btn-primary btn-lg">
             <span class="spinner-border spinner-border-sm me-1 d-none" aria-hidden="true"></span><i class="bi bi-send me-1"></i>Asignar tarea

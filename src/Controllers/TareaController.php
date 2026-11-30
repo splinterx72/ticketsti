@@ -64,6 +64,7 @@ final class TareaController extends Controller
         }
         $in['agentes'] = array_map('strval', (array) ($_POST['agentes'] ?? []));
         $in['equipos_series'] = is_string($_POST['equipos_series'] ?? null) ? (string) $_POST['equipos_series'] : '';
+        $in['equipos_fichas'] = is_string($_POST['equipos_fichas'] ?? null) ? (string) $_POST['equipos_fichas'] : '';
         $in['evidencias'] = [];
         foreach ((array) ($_POST['evid_tipo'] ?? []) as $i => $tipo) {
             $in['evidencias'][] = ['tipo' => (string) $tipo, 'descripcion' => (string) (($_POST['evid_desc'] ?? [])[$i] ?? '')];
@@ -81,7 +82,7 @@ final class TareaController extends Controller
             foreach ($e->errors() as $error) {
                 Session::flash('danger', $error);
             }
-            $this->rememberInput([...self::CAMPOS, 'equipos_series']);
+            $this->rememberInput([...self::CAMPOS, 'equipos_series', 'equipos_fichas']);
             redirect('/tareas/nueva');
         }
         Notifier::tareaAsignada($id);

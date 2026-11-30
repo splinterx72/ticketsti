@@ -82,6 +82,32 @@
     });
 
     // ------------------------------------------------------------------
+    //  Casillas que se mandan juntas en un solo campo "ids" (data-junta-ids="grupo"):
+    //  un solo campo por envío, aunque se marquen cientos (filtro del hosting).
+    // ------------------------------------------------------------------
+    document.querySelectorAll('form[data-junta-ids]').forEach(function (form) {
+        form.addEventListener('submit', function (ev) {
+            var grupo = form.getAttribute('data-junta-ids');
+            var ids = Array.prototype.map.call(document.querySelectorAll('[data-id-check="' + grupo + '"]:checked'), function (c) { return c.value; });
+            var campo = form.querySelector('input[name="ids"]');
+            if (!ids.length) { ev.preventDefault(); ev.stopImmediatePropagation(); window.alert('Marca al menos un equipo.'); return; }
+            if (campo) { campo.value = ids.join(','); }
+        });
+    });
+    document.querySelectorAll('[data-marcar-todos]').forEach(function (cb) {
+        cb.addEventListener('change', function () {
+            document.querySelectorAll('[data-id-check="' + cb.getAttribute('data-marcar-todos') + '"]').forEach(function (c) { c.checked = cb.checked; });
+        });
+    });
+    document.querySelectorAll('select[data-accion-contrato]').forEach(function (sel) {
+        var mostrar = function () {
+            sel.form.querySelectorAll('[data-solo-ubicar]').forEach(function (el) { el.classList.toggle('d-none', sel.value !== 'ubicar'); });
+        };
+        sel.addEventListener('change', mostrar);
+        mostrar();
+    });
+
+    // ------------------------------------------------------------------
     //  Spinner y bloqueo de doble envío
     // ------------------------------------------------------------------
     document.querySelectorAll('form.needs-loading').forEach(function (form) {

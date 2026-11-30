@@ -57,6 +57,8 @@ final class Installer
         'recepciones', 'equipos_resguardo',
         // Equipos de una tarea
         'tarea_equipos',
+        // Equipos x Contrato
+        'contratos', 'contrato_documentos', 'contrato_equipos',
     ];
 
     public const TIMEZONES = [
