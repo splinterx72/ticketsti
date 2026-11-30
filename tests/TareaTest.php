@@ -259,12 +259,12 @@ function test_lista_de_equipos_un_ticket_por_equipo_o_solo_registro(): void
     foreach (['L-1', 'L-2', 'L-3', 'L-4'] as $s) {
         equipo_geca($dueno, $s);
     }
-    assert_throws(ValidationException::class, fn () => $svc->crear($t['sup'], tarea_form([$t['a1']], ['meta_unidad' => 'equipos', 'equipos_series' => "L-1\nNO-EXISTE", 'evidencias' => []]), []), 'serie desconocida');
-    $id = $svc->crear($t['sup'], tarea_form([$t['a1'], $t['a2']], ['meta_unidad' => 'equipos', 'meta_cantidad' => '', 'equipos_series' => "l-1\nL-2, L-3\nL-4", 'evidencias' => []]), []);
+    assert_throws(ValidationException::class, fn () => $svc->crear($t['sup'], tarea_form([$t['a1']], ['meta_unidad' => 'equipos', 'equipos_series' => 'L-1', 'evidencias' => []]), []), 'con lista hay que responder si se generan órdenes');
+    $id = $svc->crear($t['sup'], tarea_form([$t['a1'], $t['a2']], ['meta_unidad' => 'equipos', 'meta_cantidad' => '', 'equipos_series' => "l-1\nL-2, L-3\nL-4", 'generar_tickets' => 'no', 'evidencias' => []]), []);
     assert_eq((int) scalar('SELECT meta_cantidad FROM tareas WHERE id = ?', [$id]), 4, 'la meta es el número de equipos de la lista');
     $a1 = asignacion_de($id, $t['a1']);
     $a2 = asignacion_de($id, $t['a2']);
-    $eq = static fn (string $s): string => (string) scalar('SELECT id FROM equipos WHERE serie = ?', [$s]);
+    $eq = static fn (string $s): string => (string) scalar('SELECT id FROM tarea_equipos WHERE serie = ?', [$s]);
     $cat = (int) scalar('SELECT MIN(id) FROM categorias');
 
     // Con ticket: uno por cada equipo, con los datos de la tarea.
@@ -307,8 +307,8 @@ function test_lee_excel_y_sugiere_columnas_y_tareas_por_fichas(): void
     equipo_geca($u, 'F-1');
     equipo_geca($u, 'F-2');
     equipo_geca(usuario('44444'), 'F-3');
-    assert_throws(ValidationException::class, fn () => $svc->crear($t['sup'], tarea_form([$t['a1']], ['meta_unidad' => '', 'equipos_fichas' => "22222\n99999", 'evidencias' => []]), []), 'ficha sin equipos');
-    $id = $svc->crear($t['sup'], tarea_form([$t['a1']], ['meta_unidad' => '', 'equipos_fichas' => '22222', 'equipos_series' => 'F-3, f-1', 'evidencias' => []]), []);
+    assert_throws(ValidationException::class, fn () => $svc->crear($t['sup'], tarea_form([$t['a1']], ['meta_unidad' => '', 'equipos_fichas' => "22222\n99999", 'generar_tickets' => 'no', 'evidencias' => []]), []), 'ficha sin equipos');
+    $id = $svc->crear($t['sup'], tarea_form([$t['a1']], ['meta_unidad' => '', 'equipos_fichas' => '22222', 'equipos_series' => 'F-3, f-1', 'generar_tickets' => 'no', 'evidencias' => []]), []);
     assert_eq([scalar('SELECT meta_unidad FROM tareas WHERE id = ?', [$id]), (int) scalar('SELECT meta_cantidad FROM tareas WHERE id = ?', [$id])], ['equipos', 3], 'fichas + series sin repetir, meta de equipos');
 }
 
@@ -318,4 +318,41 @@ function test_fechas_de_excel_se_muestran_como_fecha(): void
     assert_eq(\App\Services\HojaService::fechaExcel('46309.5'), '14-10-2026 12:00', 'con hora');
     assert_eq(\App\Services\HojaService::fechaExcel('324629'), '324629', 'una ficha no es fecha');
     assert_eq(\App\Services\HojaService::fechaExcel('14/10/2026'), '14/10/2026', 'texto se deja igual');
+}
+
+function test_tarea_desde_excel_con_datos_series_fuera_del_inventario_y_ordenes_al_crear(): void
+{
+    $t = equipo_tareas();
+    $pdo = test_pdo();
+    $svc = new TareaService($pdo);
+    $u = usuario('398816');
+    equipo_geca($u, 'MJYVXTW');
+    $cat = (string) scalar('SELECT MIN(id) FROM categorias');
+    $id = $svc->crear($t['sup'], tarea_form([$t['a1'], $t['a2']], [
+        'titulo' => 'Entrega de Cartas de Baja', 'meta_unidad' => '', 'evidencias' => [],
+        'equipos_archivo' => "MJYVXTW\tFicha: 398816 · Nombre1: ZAIRA GONZALEZ MONROY · Modelo: Lenovo M92P\nRI105B0966\tFicha: 385753 · Modelo: Getac B300\nmxl7461zrd\t",
+        'generar_tickets' => 'si', 'categoria_id' => $cat,
+    ]), []);
+    $lista = $svc->listaEquipos($id);
+    assert_eq(count($lista), 3, 'tres equipos del archivo');
+    $porSerie = array_column($lista, null, 'serie');
+    assert_true($porSerie['MJYVXTW']['equipo_id'] !== null, 'la que está en el inventario se liga al equipo');
+    assert_eq($porSerie['RI105B0966']['equipo_id'], null, 'la que no está se acepta igual');
+    assert_eq($porSerie['MJYVXTW']['datos'], 'Ficha: 398816 · Nombre1: ZAIRA GONZALEZ MONROY · Modelo: Lenovo M92P', 'guarda los datos del archivo');
+
+    $ordenes = $svc->generarOrdenes($id, $t['sup'], (int) $cat);
+    assert_eq(count($ordenes), 3, 'una orden de servicio por equipo');
+    assert_eq(count($svc->generarOrdenes($id, $t['sup'], (int) $cat)), 0, 'no se duplican');
+    $agentes = $pdo->query('SELECT t.agente_asignado_id FROM tarea_equipos te JOIN tickets t ON t.id = te.ticket_id ORDER BY te.id')->fetchAll(PDO::FETCH_COLUMN);
+    assert_eq(array_map('intval', $agentes), [$t['a1']['id'], $t['a2']['id'], $t['a1']['id']], 'repartidas por turnos entre los agentes');
+    $desc = (string) scalar('SELECT t.descripcion FROM tarea_equipos te JOIN tickets t ON t.id = te.ticket_id WHERE te.serie = ?', ['RI105B0966']);
+    assert_true(str_contains($desc, 'no está en el inventario') && str_contains($desc, 'Getac B300'), 'la orden lleva los datos del archivo');
+    assert_eq($svc->totalesLista($id)['atendidos'], 0, 'crear órdenes no es avance');
+
+    // El agente marca uno con orden: no se crea otro ticket.
+    $fila = (string) scalar('SELECT id FROM tarea_equipos WHERE serie = ?', ['MJYVXTW']);
+    $r = $svc->intervenir(asignacion_de($id, $t['a1']), $t['a1'], [$fila], 'Carta entregada', true, (int) $cat);
+    assert_eq($r['tickets'], [], 'ya tenía orden: no duplica');
+    assert_eq((int) scalar('SELECT COUNT(*) FROM tickets'), 3, 'siguen 3 tickets');
+    assert_eq($svc->totalesLista($id)['atendidos'], 1, 'cuenta como intervenido');
 }

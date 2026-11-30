@@ -94,7 +94,24 @@ $accept = '.' . implode(',.', array_keys(\App\Services\ArchivoService::PERMITIDO
                             <textarea class="form-control font-monospace" id="equipos_series" name="equipos_series" rows="4" spellcheck="false" placeholder="5CG1234XYZ&#10;5CG5678ABC"><?= e($old['equipos_series'] ?? '') ?></textarea>
                             <label class="form-label small fw-semibold mt-2 mb-1" for="equipos_fichas">Fichas de usuarios <span class="fw-normal text-body-secondary">(se agregan todos sus equipos vigentes)</span></label>
                             <textarea class="form-control font-monospace" id="equipos_fichas" name="equipos_fichas" rows="2" spellcheck="false" placeholder="123456"><?= e($old['equipos_fichas'] ?? '') ?></textarea>
-                            <div class="form-text">Si capturas series o fichas, la meta es el número de equipos de la lista y los agentes los marcan uno por uno al intervenirlos (con un ticket por equipo si lo eligen). También puedes traerlos de un Excel (abajo).</div>
+                            <div class="form-text">Si capturas series o fichas (aquí o desde el Excel de abajo), la meta es el número de equipos de la lista y los agentes los marcan uno por uno al intervenirlos. Se aceptan series que no estén en el GECA.</div>
+                            <div class="border rounded-3 p-2 mt-2 bg-body-tertiary">
+                                <span class="form-label small fw-semibold d-block mb-1">¿Generar una orden de servicio (ticket) por cada equipo de la lista?</span>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="generar_tickets" value="si" id="gt_crear_si" <?= ($old['generar_tickets'] ?? '') === 'si' ? 'checked' : '' ?>>
+                                    <label class="form-check-label small" for="gt_crear_si">Sí, ahora: una por equipo, repartidas entre los agentes</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="generar_tickets" value="no" id="gt_crear_no" <?= ($old['generar_tickets'] ?? '') === 'no' ? 'checked' : '' ?>>
+                                    <label class="form-check-label small" for="gt_crear_no">No (el agente decide al intervenir cada equipo)</label>
+                                </div>
+                                <?php if (($categorias ?? []) !== []): ?>
+                                    <label class="form-label small mb-1 mt-1" for="cat_tarea">Categoría de las órdenes</label>
+                                    <select class="form-select form-select-sm" id="cat_tarea" name="categoria_id">
+                                        <?php foreach ($categorias as $c): ?><option value="<?= e($c['id']) ?>" <?= (int) ($old['categoria_id'] ?? 0) === $c['id'] ? 'selected' : '' ?>><?= e($c['nombre']) ?></option><?php endforeach; ?>
+                                    </select>
+                                <?php endif; ?>
+                            </div>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -119,7 +136,7 @@ $accept = '.' . implode(',.', array_keys(\App\Services\ArchivoService::PERMITIDO
         <div class="mt-4">
             <?= partial('importador', [
                 'modo' => 'clave', 'titulo' => 'Traer equipos de un Excel (por serie o por ficha)',
-                'destinos' => ['serie' => 'equipos_series', 'ficha' => 'equipos_fichas'],
+                'destinos' => [], 'sync' => ['serie' => 'equipos_archivo', 'ficha' => 'fichas_archivo'], 'old' => $old,
             ]) ?>
         </div>
     <?php endif; ?>

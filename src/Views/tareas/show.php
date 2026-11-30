@@ -98,14 +98,17 @@ $archivoLink = static fn (array $f): string => '<a href="' . e(url('/tareas/arch
                         <?php foreach ($t['lista'] as $q): $hecho = $q['atendido_en'] !== null; ?>
                             <li class="list-group-item d-flex align-items-start gap-2 <?= $hecho ? 'bg-body-tertiary' : '' ?>">
                                 <?php if (!$hecho && $puedeIntervenir): ?>
-                                    <input class="form-check-input mt-1" type="checkbox" name="equipos[]" value="<?= e($q['equipo_id']) ?>" id="teq<?= e($q['id']) ?>">
+                                    <input class="form-check-input mt-1" type="checkbox" name="equipos[]" value="<?= e($q['id']) ?>" id="teq<?= e($q['id']) ?>">
                                 <?php else: ?>
                                     <i class="bi <?= $hecho ? 'bi-check-circle-fill text-success' : 'bi-circle text-body-secondary' ?> mt-1" aria-hidden="true"></i>
                                 <?php endif; ?>
                                 <label class="flex-grow-1" for="teq<?= e($q['id']) ?>">
                                     <span class="font-monospace fw-semibold"><?= e($q['serie']) ?></span>
                                     <span class="text-body-secondary"><?= e(trim((tipo_equipo((string) ($q['tipo_componente'] ?? '')) ? tipo_equipo((string) $q['tipo_componente']) . ' · ' : '') . ($q['marca'] ?? '') . ' ' . ($q['modelo'] ?? ''))) ?></span>
-                                    <span class="d-block text-body-secondary"><?= e($q['ficha'] ? $q['ficha'] . ' · ' . $q['usuario_nombre'] : 'Sin resguardante') ?></span>
+                                    <?php if ($q['equipo_id'] === null): ?><span class="badge text-bg-warning ms-1">No está en el inventario</span><?php endif; ?>
+                                    <?php if ($q['equipo_id'] !== null): ?><span class="d-block text-body-secondary">GECA: <?= e($q['ficha'] ? $q['ficha'] . ' · ' . $q['usuario_nombre'] : 'sin resguardante') ?></span><?php endif; ?>
+                                    <?php if (!empty($q['datos'])): ?><span class="d-block"><i class="bi bi-file-earmark-spreadsheet me-1 text-body-secondary"></i><?= e($q['datos']) ?></span><?php endif; ?>
+                                    <?php if (!$hecho && $q['ticket_folio']): ?><span class="d-block">Orden <a class="font-monospace" href="<?= e(url('/tickets/' . (int) $q['ticket_id'])) ?>"><?= e($q['ticket_folio']) ?></a><?= $q['orden_agente'] ? ' · ' . e($q['orden_agente']) : '' ?></span><?php endif; ?>
                                     <?php if ($hecho): ?>
                                         <span class="d-block text-success">Intervenido <?= e(fecha_mx($q['atendido_en'])) ?> · <?= e($q['atendio_nombre'] ?? '') ?>
                                             <?php if ($q['ticket_folio']): ?> · <a class="font-monospace" href="<?= e(url('/tickets/' . (int) $q['ticket_id'])) ?>"><?= e($q['ticket_folio']) ?></a><?php endif; ?></span>
@@ -120,7 +123,7 @@ $archivoLink = static fn (array $f): string => '<a href="' . e(url('/tareas/arch
                             <div class="d-flex flex-wrap gap-3 mb-2">
                                 <div class="form-check">
                                     <input class="form-check-input" type="radio" name="generar_ticket" value="si" id="gt_si" required data-ticket-si>
-                                    <label class="form-check-label" for="gt_si">Sí, un ticket por equipo</label>
+                                    <label class="form-check-label" for="gt_si">Sí, un ticket por equipo (los que ya tienen orden no se duplican)</label>
                                 </div>
                                 <div class="form-check">
                                     <input class="form-check-input" type="radio" name="generar_ticket" value="no" id="gt_no" required>

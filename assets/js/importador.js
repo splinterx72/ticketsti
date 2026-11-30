@@ -226,6 +226,7 @@
             });
             q('[data-imp-nsel]').textContent = String(seleccion.length);
             q('[data-imp-ok]').textContent = '';
+            sincronizar();
         }
 
         function agregar() {
@@ -248,6 +249,21 @@
             t.value = actuales.concat(nuevas).join('\n');
             t.dispatchEvent(new Event('input', { bubbles: true }));
             return nuevas.length;
+        }
+
+        // Modo tarea: lo seleccionado se guarda solo en los campos ocultos (valor⇥datos del archivo).
+        function sincronizar() {
+            var campos = raiz.querySelectorAll('[data-imp-sync]');
+            if (!campos.length || modo !== 'clave' || !datos) { return; }
+            var cols = columnasVista().slice(1);
+            var lineas = seleccion.map(function (i) {
+                var f = datos.filas[i];
+                var extra = cols.map(function (c) { return limpio(f[c]) ? datos.columnas[c] + ': ' + limpio(f[c]) : ''; }).filter(Boolean).join(' · ');
+                return limpio(f[claveCol]).toUpperCase() + '\t' + extra;
+            });
+            campos.forEach(function (t) { t.value = t.getAttribute('data-imp-sync') === claveTipo ? lineas.join('\n') : ''; });
+            var previos = raiz.querySelector('[data-imp-previos]');
+            if (previos) { previos.classList.add('d-none'); }
         }
 
         function usar() {
@@ -281,6 +297,13 @@
         });
         q('[data-imp-agregar]').addEventListener('click', agregar);
         q('[data-imp-vaciar]').addEventListener('click', function () { seleccion = []; pintarSeleccion(); pintarListado(); });
-        q('[data-imp-usar]').addEventListener('click', usar);
+        if (q('[data-imp-usar]')) { q('[data-imp-usar]').addEventListener('click', usar); }
+        // Si el formulario regresó con errores, avisa que lo ya elegido del archivo sigue guardado.
+        (function () {
+            var n = 0;
+            raiz.querySelectorAll('[data-imp-sync]').forEach(function (t) { n += t.value.split(/\n/).filter(function (s) { return s.trim(); }).length; });
+            var previos = raiz.querySelector('[data-imp-previos]');
+            if (previos && n) { previos.textContent = n + ' registros del archivo ya están en la lista de la tarea.'; previos.classList.remove('d-none'); }
+        })();
     });
 })();

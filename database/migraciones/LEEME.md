@@ -21,6 +21,7 @@ completo.
 | `2026-12-05_resguardo.sql` | Tareas con reportes | Resguardo de equipos | Recepción de equipos que dejan los trabajadores (componentes y accesorios, acta GECA escaneada), estados del equipo y disponibles para asignar; módulo `resguardo` |
 | `2026-12-06_tarea_equipos.sql` | Resguardo de equipos | Equipos de una tarea | Lista de series de una tarea (meta "Equipos"); el agente los marca como intervenidos y se genera un ticket por equipo si lo pide |
 | `2026-12-07_equipos_contrato.sql` | Equipos de una tarea | Equipos x Contrato | Contratos con vigencia y renovación, sus equipos (aunque no estén en el GECA), seguimiento al vencer (ubicado, carta de baja, pase de salida, retirado) y sus documentos; módulo `contratos` |
+| `2026-12-08_tarea_equipos_archivo.sql` | Equipos x Contrato | Tareas con datos del Excel | La lista de equipos de una tarea acepta series fuera del inventario y guarda los datos del archivo de cada una |
 
 ## Cómo aplicar una migración (phpMyAdmin en cPanel)
 

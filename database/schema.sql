@@ -559,16 +559,20 @@ CREATE TABLE tarea_avances (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Equipos de una tarea (meta "Equipos" con lista de series): el agente los
--- marca como intervenidos; con ticket, uno por equipo.
+-- marca como intervenidos; con ticket (orden de servicio), uno por equipo.
+-- equipo_id NULL = serie que no está en el inventario; datos = columnas del Excel.
 CREATE TABLE tarea_equipos (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     tarea_id INT UNSIGNED NOT NULL,
-    equipo_id INT UNSIGNED NOT NULL,
+    equipo_id INT UNSIGNED NULL,
+    serie VARCHAR(60) NULL,
+    datos VARCHAR(1000) NULL,
     asignacion_id INT UNSIGNED NULL,
     atendido_por INT UNSIGNED NULL,
     atendido_en DATETIME NULL,
     ticket_id INT UNSIGNED NULL,
-    UNIQUE KEY uk_tarea_equipo (tarea_id, equipo_id),
+    UNIQUE KEY uk_tarea_serie (tarea_id, serie),
+    INDEX idx_teq_equipo (equipo_id),
     CONSTRAINT fk_teq_tarea FOREIGN KEY (tarea_id) REFERENCES tareas(id) ON DELETE CASCADE,
     CONSTRAINT fk_teq_equipo FOREIGN KEY (equipo_id) REFERENCES equipos(id) ON DELETE CASCADE,
     CONSTRAINT fk_teq_asignacion FOREIGN KEY (asignacion_id) REFERENCES tarea_asignaciones(id) ON DELETE SET NULL,

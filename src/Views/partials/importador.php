@@ -4,13 +4,21 @@
  *
  * @var string $modo      clave (serie o ficha → textareas) | contrato (columnas → líneas con tabulador)
  * @var string $titulo
- * @var array<string, string> $destinos  clave: ['serie' => id textarea, 'ficha' => id textarea]; contrato: ['lineas' => id textarea]
+ * @var array<string, string> $destinos  contrato: ['lineas' => id textarea]
+ * @var array<string, string> $sync      clave: ['serie' => nombre del campo, 'ficha' => nombre del campo] — lo seleccionado se
+ *                                       guarda solo en esos campos ocultos (serie⇥datos del archivo), sin botón extra
+ * @var array<string, string> $old
  */
+$sync ??= [];
 ?>
 <div class="importador border rounded-3 p-3 bg-body-tertiary" data-importador data-modo="<?= e($modo) ?>"
      data-url="<?= e(url('/importar/hoja')) ?>" data-csrf="<?= e(\App\Core\Csrf::token()) ?>"
      <?php foreach ($destinos as $k => $id): ?>data-destino-<?= e($k) ?>="<?= e($id) ?>" <?php endforeach; ?>>
     <div class="fw-semibold mb-2"><i class="bi bi-file-earmark-spreadsheet me-1"></i><?= e($titulo) ?></div>
+    <?php foreach ($sync as $tipo => $campo): ?>
+        <textarea class="d-none" name="<?= e($campo) ?>" data-imp-sync="<?= e($tipo) ?>" aria-hidden="true" tabindex="-1"><?= e($old[$campo] ?? '') ?></textarea>
+    <?php endforeach; ?>
+    <?php if ($sync !== []): ?><div class="small text-success mb-2 d-none" data-imp-previos></div><?php endif; ?>
     <div class="d-flex flex-wrap gap-2 align-items-end">
         <div class="flex-grow-1">
             <label class="form-label small mb-1">Archivo Excel (.xlsx) o CSV</label>
@@ -61,7 +69,11 @@
                     <button type="button" class="btn btn-sm btn-link text-danger p-0" data-imp-vaciar>Vaciar</button>
                 </div>
                 <ul class="list-group small bg-white" style="max-height: 20rem; overflow-y: auto;" data-imp-sel></ul>
-                <button type="button" class="btn btn-sm btn-success mt-2" data-imp-usar><i class="bi bi-check2 me-1"></i>Usar seleccionados</button>
+                <?php if ($sync === []): ?>
+                    <button type="button" class="btn btn-sm btn-success mt-2" data-imp-usar><i class="bi bi-check2 me-1"></i>Usar seleccionados</button>
+                <?php else: ?>
+                    <div class="small text-body-secondary mt-2"><i class="bi bi-info-circle me-1"></i>Los seleccionados entran a la tarea al guardarla, con los datos del archivo que ves en la lista.</div>
+                <?php endif; ?>
                 <div class="small text-success mt-1" data-imp-ok></div>
             </div>
         </div>

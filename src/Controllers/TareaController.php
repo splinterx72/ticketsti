@@ -45,6 +45,7 @@ final class TareaController extends Controller
             'title'   => 'Nueva tarea',
             'conReportes' => (new TareaService(Database::getInstance()))->conReportes(),
             'conLista'    => (new TareaService(Database::getInstance()))->conLista(),
+            'categorias'  => (new \App\Services\CategoriaService(Database::getInstance()))->todas(true),
             'agentes' => (new Alcance(Database::getInstance()))->agentesDe((int) Auth::id()),
         ]);
     }
@@ -64,7 +65,11 @@ final class TareaController extends Controller
         }
         $in['agentes'] = array_map('strval', (array) ($_POST['agentes'] ?? []));
         $in['equipos_series'] = is_string($_POST['equipos_series'] ?? null) ? (string) $_POST['equipos_series'] : '';
-        $in['equipos_fichas'] = is_string($_POST['equipos_fichas'] ?? null) ? (string) $_POST['equipos_fichas'] : '';
+        foreach (['equipos_fichas', 'equipos_archivo', 'fichas_archivo'] as $k) {
+            $in[$k] = is_string($_POST[$k] ?? null) ? (string) $_POST[$k] : '';
+        }
+        $in['generar_tickets'] = $this->input('generar_tickets');
+        $in['categoria_id'] = $this->input('categoria_id');
         $in['evidencias'] = [];
         foreach ((array) ($_POST['evid_tipo'] ?? []) as $i => $tipo) {
             $in['evidencias'][] = ['tipo' => (string) $tipo, 'descripcion' => (string) (($_POST['evid_desc'] ?? [])[$i] ?? '')];
@@ -82,11 +87,19 @@ final class TareaController extends Controller
             foreach ($e->errors() as $error) {
                 Session::flash('danger', $error);
             }
-            $this->rememberInput([...self::CAMPOS, 'equipos_series', 'equipos_fichas']);
+            $this->rememberInput([...self::CAMPOS, 'equipos_series', 'equipos_fichas', 'equipos_archivo', 'fichas_archivo', 'generar_tickets', 'categoria_id']);
             redirect('/tareas/nueva');
         }
         Notifier::tareaAsignada($id);
         Session::flash('success', 'Tarea asignada. Los agentes recibirán un correo.');
+        if ($in['generar_tickets'] === 'si') {
+            try {
+                $ordenes = (new TareaService(Database::getInstance()))->generarOrdenes($id, Auth::user(), (int) $in['categoria_id']);
+                Session::flash('success', 'Se generaron ' . count($ordenes) . ' órdenes de servicio (una por equipo), repartidas entre los agentes.');
+            } catch (ValidationException $e) {
+                Session::flash('warning', 'La tarea se creó, pero no se pudieron generar todas las órdenes: ' . implode(' ', $e->errors()));
+            }
+        }
         redirect('/tareas/' . $id);
     }
 

@@ -105,20 +105,29 @@ final class TareaService
         $unidad = (string) ($in['meta_unidad'] ?? '');
         $metaDesc = trim((string) preg_replace('/\s+/u', ' ', (string) ($in['meta_descripcion'] ?? '')));
         $metaCant = (int) ($in['meta_cantidad'] ?? 0);
-        // Meta "Equipos" con lista de series: la meta es el número de equipos de la lista.
+        // Meta "Equipos" con lista (series o fichas, a mano o del Excel): la meta es el número de equipos.
         $listaEquipos = [];
-        $hayLista = trim((string) ($in['equipos_series'] ?? '')) !== '' || trim((string) ($in['equipos_fichas'] ?? '')) !== '';
+        $hayLista = false;
+        foreach (['equipos_series', 'equipos_archivo', 'equipos_fichas', 'fichas_archivo'] as $k) {
+            $hayLista = $hayLista || trim((string) ($in[$k] ?? '')) !== '';
+        }
         if ($hayLista && $this->conLista()) {
-            $unidad = 'equipos';   // series o fichas = meta de equipos
+            $unidad = 'equipos';
+            $listaErrores = [];
             try {
-                $porSerie = (new TicketService($this->pdo))->resolverEquipos([], (string) ($in['equipos_series'] ?? ''));
-                $listaEquipos = array_values(array_unique(array_merge($porSerie, $this->equiposDeFichas((string) ($in['equipos_fichas'] ?? '')))));
-                if (count($listaEquipos) > TicketService::MAX_EQUIPOS) {
-                    throw new ValidationException(['Una tarea admite hasta ' . TicketService::MAX_EQUIPOS . ' equipos en su lista.']);
-                }
+                $listaEquipos = $this->armarLista($in);
                 $metaCant = count($listaEquipos);
             } catch (ValidationException $e) {
                 $listaErrores = $e->errors();
+            }
+            if (!in_array((string) ($in['generar_tickets'] ?? ''), ['si', 'no'], true)) {
+                $listaErrores[] = 'Indica si se genera una orden de servicio (ticket) por cada equipo de la lista.';
+            } elseif ($in['generar_tickets'] === 'si' && (new CategoriaService($this->pdo))->disponible()) {
+                try {
+                    (new CategoriaService($this->pdo))->validar((int) ($in['categoria_id'] ?? 0));
+                } catch (ValidationException $e) {
+                    $listaErrores[] = 'Elige la categoría de las órdenes de servicio.';
+                }
             }
         }
 
@@ -172,9 +181,9 @@ final class TareaService
             if ($unidad !== '' && $this->conReportes()) {
                 $this->pdo->prepare('UPDATE tareas SET meta_unidad = ?, meta_descripcion = ?, meta_cantidad = ? WHERE id = ?')
                     ->execute([$unidad, $unidad === 'otro' ? $metaDesc : null, $metaCant, $id]);
-                $insEq = $this->pdo->prepare('INSERT INTO tarea_equipos (tarea_id, equipo_id) VALUES (?, ?)');
-                foreach ($listaEquipos as $eid) {
-                    $insEq->execute([$id, $eid]);
+                $insEq = $this->pdo->prepare('INSERT INTO tarea_equipos (tarea_id, equipo_id, serie, datos) VALUES (?, ?, ?, ?)');
+                foreach ($listaEquipos as $serie => $eq) {
+                    $insEq->execute([$id, $eq['equipo_id'], (string) $serie, $eq['datos']]);
                 }
             }
 
@@ -383,29 +392,31 @@ final class TareaService
             return [];
         }
         $st = $this->pdo->prepare(
-            'SELECT te.*, e.serie, e.marca, e.modelo, e.tipo_componente, u.ficha, u.nombre AS usuario_nombre,
-                    ua.nombre AS atendio_nombre, t.folio AS ticket_folio
+            'SELECT te.*, COALESCE(te.serie, e.serie) AS serie, e.marca, e.modelo, e.tipo_componente, u.ficha, u.nombre AS usuario_nombre,
+                    ua.nombre AS atendio_nombre, t.folio AS ticket_folio, ag.nombre AS orden_agente
                FROM tarea_equipos te
-               JOIN equipos e ON e.id = te.equipo_id
+               LEFT JOIN equipos e ON e.id = te.equipo_id
                LEFT JOIN usuarios u ON u.id = e.usuario_id
                LEFT JOIN usuarios ua ON ua.id = te.atendido_por
                LEFT JOIN tickets t ON t.id = te.ticket_id
-              WHERE te.tarea_id = ? ORDER BY (te.atendido_en IS NOT NULL), e.serie'
+               LEFT JOIN usuarios ag ON ag.id = t.agente_asignado_id
+              WHERE te.tarea_id = ? ORDER BY (te.atendido_en IS NOT NULL), COALESCE(te.serie, e.serie)'
         );
         $st->execute([$tareaId]);
         return $st->fetchAll();
     }
 
     /**
-     * El agente marca equipos de la lista como intervenidos. Con $conTicket se
-     * genera UN ticket por equipo (tipo Tarea, ligado a la tarea, con los datos
-     * de la tarea y el equipo); sin él, solo un reporte en la hoja.
+     * El agente marca equipos de la lista (ids de tarea_equipos) como
+     * intervenidos. Con $conTicket se genera UN ticket (orden de servicio) por
+     * equipo que aún no tenga; los que ya tienen orden solo se marcan. Sin
+     * ticket, solo un reporte en la hoja.
      *
      * @param array<string, mixed> $user
-     * @param list<int|string> $equipoIds
+     * @param list<int|string> $filaIds
      * @return array{tickets: list<array{id: int, folio: string}>, completa: bool}
      */
-    public function intervenir(int $asignacionId, array $user, array $equipoIds, string $comentario, bool $conTicket, int $categoriaId = 0): array
+    public function intervenir(int $asignacionId, array $user, array $filaIds, string $comentario, bool $conTicket, int $categoriaId = 0): array
     {
         $a = $this->asignacion($asignacionId);
         if ($a === null || (int) $a['agente_id'] !== (int) $user['id']) {
@@ -414,7 +425,7 @@ final class TareaService
         if (!in_array($a['estado'], ['asignada', 'en_proceso', 'devuelta'], true)) {
             throw new ValidationException(['La tarea ya está cerrada.']);
         }
-        $ids = array_values(array_unique(array_filter(array_map('intval', $equipoIds), static fn (int $i): bool => $i > 0)));
+        $ids = array_values(array_unique(array_filter(array_map('intval', $filaIds), static fn (int $i): bool => $i > 0)));
         if ($ids === []) {
             throw new ValidationException(['Marca al menos un equipo.']);
         }
@@ -422,12 +433,14 @@ final class TareaService
         if (mb_strlen($comentario) > 3000) {
             throw new ValidationException(['El comentario admite hasta 3000 caracteres.']);
         }
-        $pend = $this->pdo->prepare('SELECT te.id, te.equipo_id, e.serie, e.marca, e.modelo, e.tipo_componente, u.ficha, u.nombre AS usuario_nombre
-                                       FROM tarea_equipos te JOIN equipos e ON e.id = te.equipo_id LEFT JOIN usuarios u ON u.id = e.usuario_id
-                                      WHERE te.tarea_id = ? AND te.equipo_id = ? AND te.atendido_en IS NULL');
+        $pend = $this->pdo->prepare('SELECT te.id, te.equipo_id, te.datos, te.ticket_id, t.folio AS ticket_folio, COALESCE(te.serie, e.serie) AS serie,
+                                            e.marca, e.modelo, e.tipo_componente, u.ficha, u.nombre AS usuario_nombre
+                                       FROM tarea_equipos te LEFT JOIN equipos e ON e.id = te.equipo_id LEFT JOIN usuarios u ON u.id = e.usuario_id
+                                       LEFT JOIN tickets t ON t.id = te.ticket_id
+                                      WHERE te.tarea_id = ? AND te.id = ? AND te.atendido_en IS NULL');
         $equipos = [];
-        foreach ($ids as $eid) {
-            $pend->execute([(int) $a['tarea_id'], $eid]);
+        foreach ($ids as $fid) {
+            $pend->execute([(int) $a['tarea_id'], $fid]);
             $row = $pend->fetch();
             if (!$row) {
                 throw new ValidationException(['Uno de los equipos no está en la lista de la tarea o ya fue intervenido; recarga la página.']);
@@ -438,17 +451,25 @@ final class TareaService
             'UPDATE tarea_equipos SET asignacion_id = ?, atendido_por = ?, atendido_en = NOW() WHERE id = ? AND atendido_en IS NULL'
         );
 
-        if (!$conTicket) {
+        // Se marcan sin crear ticket: todos (si eligió "No") o los que ya tienen orden de servicio.
+        $soloMarcar = $conTicket ? array_values(array_filter($equipos, static fn (array $e): bool => $e['ticket_id'] !== null)) : $equipos;
+        $nuevos = $conTicket ? array_values(array_filter($equipos, static fn (array $e): bool => $e['ticket_id'] === null)) : [];
+        $completa = false;
+        if ($soloMarcar !== []) {
             $this->pdo->beginTransaction();
             try {
-                foreach ($equipos as $eq) {
+                foreach ($soloMarcar as $eq) {
                     $marcar->execute([$asignacionId, (int) $user['id'], (int) $eq['id']]);
                     if ($marcar->rowCount() !== 1) {
                         throw new ValidationException(["El equipo {$eq['serie']} ya fue intervenido; recarga la página."]);
                     }
                 }
-                $texto = 'Equipos intervenidos (' . count($equipos) . '): ' . implode(', ', array_column($equipos, 'serie')) . ($comentario !== '' ? "\n" . $comentario : '');
-                $r = $this->reportar($asignacionId, $user, $texto, count($equipos));
+                $texto = 'Equipos intervenidos (' . count($soloMarcar) . '): ' . implode(', ', array_map(
+                    static fn (array $e): string => $e['serie'] . ($e['ticket_folio'] ? " ({$e['ticket_folio']})" : ''),
+                    $soloMarcar
+                )) . ($comentario !== '' ? "\n" . $comentario : '');
+                $r = $this->reportar($asignacionId, $user, $texto, count($soloMarcar));
+                $completa = $r['completa'];
                 $this->pdo->commit();
             } catch (Throwable $e) {
                 if ($this->pdo->inTransaction()) {
@@ -456,32 +477,20 @@ final class TareaService
                 }
                 throw $e;
             }
-            return ['tickets' => [], 'completa' => $r['completa']];
         }
 
-        // Un ticket por equipo: cada uno en su propia transacción.
+        // Un ticket por equipo sin orden: cada uno en su propia transacción.
         $tickets = [];
-        $completa = false;
         $svc = new TicketService($this->pdo);
         $desmarcar = $this->pdo->prepare('UPDATE tarea_equipos SET asignacion_id = NULL, atendido_por = NULL, atendido_en = NULL WHERE id = ?');
         $ligar = $this->pdo->prepare('UPDATE tarea_equipos SET ticket_id = ? WHERE id = ?');
-        foreach ($equipos as $eq) {
+        foreach ($nuevos as $eq) {
             $marcar->execute([$asignacionId, (int) $user['id'], (int) $eq['id']]);
             if ($marcar->rowCount() !== 1) {
                 continue;   // otro agente lo tomó mientras tanto
             }
-            $resguardante = $eq['ficha'] ? "{$eq['ficha']} {$eq['usuario_nombre']}" : 'sin resguardante';
             try {
-                $r = $svc->create($user, [
-                    'tipo_ticket' => 'tarea', 'prioridad' => (string) $a['prioridad'], 'categoria_id' => (string) $categoriaId,
-                    'titulo' => mb_substr("{$a['folio']} · {$eq['serie']} · {$a['titulo']}", 0, 180),
-                    'descripcion' => mb_substr("Tarea {$a['folio']}: {$a['titulo']}\n\n" . trim((string) $a['instrucciones'])
-                        . "\n\nEquipo: {$eq['serie']} " . trim(($eq['marca'] ?? '') . ' ' . ($eq['modelo'] ?? '')) . " · Resguardante: {$resguardante}"
-                        . ($comentario !== '' ? "\n\n{$comentario}" : ''), 0, 5000),
-                    'equipos' => [(string) $eq['equipo_id']], 'equipos_series' => '',
-                    'tarea_asignacion_id' => (string) $asignacionId,
-                    'equipo_id' => '0', 'componente_afectado' => 'general', 'hostname_reportado' => '',
-                ]);
+                $r = $svc->create($user, $this->datosOrden($a, $eq, $categoriaId, $comentario) + ['tarea_asignacion_id' => (string) $asignacionId]);
             } catch (Throwable $e) {
                 $desmarcar->execute([(int) $eq['id']]);
                 throw $e;
@@ -494,32 +503,141 @@ final class TareaService
     }
 
     /**
-     * Equipos vigentes de las fichas pegadas (una por línea, o separadas por
-     * coma, punto y coma o espacio). Ficha desconocida o sin equipos = error.
+     * Al crear la tarea: una orden de servicio (ticket) por cada equipo de la
+     * lista, repartidas por turnos entre los agentes de la tarea. Las órdenes
+     * no cuentan como avance: el avance es cuando el agente marca el equipo.
      *
-     * @return list<int>
+     * @param array<string, mixed> $actor supervisor que crea la tarea
+     * @return list<array{id: int, folio: string}>
      */
-    public function equiposDeFichas(string $texto): array
+    public function generarOrdenes(int $tareaId, array $actor, int $categoriaId): array
     {
-        $fichas = array_values(array_unique(array_filter(array_map(
-            static fn (string $s): string => strtoupper(trim($s)),
-            preg_split('/[\s,;]+/u', $texto) ?: []
-        ), static fn (string $s): bool => $s !== '')));
-        $out = [];
-        $sinEquipos = [];
-        $st = $this->pdo->prepare('SELECT e.id FROM equipos e JOIN usuarios u ON u.id = e.usuario_id WHERE u.ficha = ? AND e.vigente_en_geca = 1');
-        foreach ($fichas as $f) {
-            $st->execute([$f]);
-            $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
-            if ($ids === []) {
-                $sinEquipos[] = $f;
+        $st = $this->pdo->prepare('SELECT * FROM tarea_asignaciones WHERE tarea_id = ? ORDER BY id');
+        $st->execute([$tareaId]);
+        $asignaciones = $st->fetchAll();
+        if ($asignaciones === []) {
+            return [];
+        }
+        $filas = $this->pdo->prepare('SELECT te.id, te.equipo_id, te.datos, COALESCE(te.serie, e.serie) AS serie, e.marca, e.modelo, e.tipo_componente,
+                                             u.ficha, u.nombre AS usuario_nombre
+                                        FROM tarea_equipos te LEFT JOIN equipos e ON e.id = te.equipo_id LEFT JOIN usuarios u ON u.id = e.usuario_id
+                                       WHERE te.tarea_id = ? AND te.ticket_id IS NULL ORDER BY te.id');
+        $filas->execute([$tareaId]);
+        $svc = new TicketService($this->pdo);
+        $asignar = $this->pdo->prepare('UPDATE tickets SET agente_asignado_id = ? WHERE id = ?');
+        $ligar = $this->pdo->prepare('UPDATE tarea_equipos SET ticket_id = ?, asignacion_id = ? WHERE id = ?');
+        $tickets = [];
+        foreach ($filas->fetchAll() as $n => $eq) {
+            $asig = $asignaciones[$n % count($asignaciones)];
+            $a = $this->asignacion((int) $asig['id']);
+            $r = $svc->create($actor, $this->datosOrden($a, $eq, $categoriaId, ''));
+            $asignar->execute([(int) $asig['agente_id'], $r['id']]);
+            $ligar->execute([$r['id'], (int) $asig['id'], (int) $eq['id']]);
+            $tickets[] = ['id' => (int) $r['id'], 'folio' => (string) $r['folio']];
+        }
+        return $tickets;
+    }
+
+    /**
+     * Campos del ticket (orden de servicio) de un equipo de la tarea.
+     *
+     * @param array<string, mixed> $a asignación (con folio, título, instrucciones y prioridad de la tarea)
+     * @param array<string, mixed> $eq fila de tarea_equipos con datos del equipo
+     * @return array<string, mixed>
+     */
+    private function datosOrden(array $a, array $eq, int $categoriaId, string $comentario): array
+    {
+        $resguardante = !empty($eq['ficha']) ? "{$eq['ficha']} {$eq['usuario_nombre']}" : 'sin resguardante en el GECA';
+        $equipo = trim($eq['serie'] . ' ' . trim(($eq['marca'] ?? '') . ' ' . ($eq['modelo'] ?? '')));
+        return [
+            'tipo_ticket' => 'tarea', 'prioridad' => (string) $a['prioridad'], 'categoria_id' => (string) $categoriaId,
+            'titulo' => mb_substr("{$a['folio']} · {$eq['serie']} · {$a['titulo']}", 0, 180),
+            'descripcion' => mb_substr("Tarea {$a['folio']}: {$a['titulo']}\n\n" . trim((string) $a['instrucciones'])
+                . "\n\nEquipo: {$equipo}" . ($eq['equipo_id'] === null ? ' (no está en el inventario)' : " · Resguardante: {$resguardante}")
+                . (!empty($eq['datos']) ? "\nDatos del archivo: {$eq['datos']}" : '')
+                . ($comentario !== '' ? "\n\n{$comentario}" : ''), 0, 5000),
+            'equipos' => $eq['equipo_id'] !== null ? [(string) $eq['equipo_id']] : [], 'equipos_series' => '',
+            'equipo_id' => '0', 'componente_afectado' => 'general', 'hostname_reportado' => '',
+        ];
+    }
+
+    /**
+     * Lista de equipos de la tarea: series (a mano: una o varias por línea; del
+     * Excel: "serie<TAB>datos") y fichas (todos sus equipos vigentes). Una serie
+     * que no esté en el inventario se acepta (equipo_id null).
+     *
+     * @param array<string, mixed> $in equipos_series, equipos_archivo, equipos_fichas, fichas_archivo
+     * @return array<string, array{equipo_id: ?int, datos: ?string}> serie => datos
+     */
+    public function armarLista(array $in): array
+    {
+        $lista = [];
+        $agregar = function (string $serie, ?string $datos) use (&$lista): void {
+            $serie = strtoupper(trim($serie));
+            if ($serie === '' || isset($lista[$serie])) {
+                return;
             }
-            $out = array_merge($out, $ids);
+            if (mb_strlen($serie) > 60) {
+                throw new ValidationException(["La serie {$serie} es demasiado larga."]);
+            }
+            $datos = $datos !== null ? trim(mb_substr($datos, 0, 1000)) : null;
+            $lista[$serie] = ['equipo_id' => null, 'datos' => $datos !== '' ? $datos : null];
+        };
+        foreach (preg_split('/\r\n|\r|\n/', (string) ($in['equipos_series'] ?? '') . "\n" . (string) ($in['equipos_archivo'] ?? '')) ?: [] as $linea) {
+            if (str_contains($linea, "\t")) {
+                [$serie, $datos] = array_pad(explode("\t", $linea, 2), 2, '');
+                $agregar($serie, $datos);
+                continue;
+            }
+            foreach (preg_split('/[\s,;]+/u', $linea) ?: [] as $serie) {
+                $agregar($serie, null);
+            }
         }
-        if ($sinEquipos !== []) {
-            throw new ValidationException(['Estas fichas no existen o no tienen equipos vigentes en el GECA: ' . implode(', ', array_slice($sinEquipos, 0, 20)) . (count($sinEquipos) > 20 ? '…' : '') . '.']);
+        // Fichas: a mano (varias por línea) o del Excel ("ficha<TAB>datos").
+        $fichas = [];
+        foreach (preg_split('/\r\n|\r|\n/', (string) ($in['equipos_fichas'] ?? '') . "\n" . (string) ($in['fichas_archivo'] ?? '')) ?: [] as $linea) {
+            if (str_contains($linea, "\t")) {
+                [$f, $datos] = array_pad(explode("\t", $linea, 2), 2, '');
+                $fichas[strtoupper(trim($f))] ??= trim($datos);
+                continue;
+            }
+            foreach (preg_split('/[\s,;]+/u', $linea) ?: [] as $f) {
+                if (trim($f) !== '') {
+                    $fichas[strtoupper(trim($f))] ??= '';
+                }
+            }
         }
-        return $out;
+        unset($fichas['']);
+        if ($fichas !== []) {
+            $sinEquipos = [];
+            $st = $this->pdo->prepare('SELECT e.serie FROM equipos e JOIN usuarios u ON u.id = e.usuario_id WHERE u.ficha = ? AND e.vigente_en_geca = 1 ORDER BY e.serie');
+            foreach ($fichas as $f => $datos) {
+                $st->execute([$f]);
+                $series = $st->fetchAll(PDO::FETCH_COLUMN);
+                if ($series === []) {
+                    $sinEquipos[] = $f;
+                }
+                foreach ($series as $serie) {
+                    $agregar((string) $serie, $datos !== '' ? $datos : null);
+                }
+            }
+            if ($sinEquipos !== []) {
+                throw new ValidationException(['Estas fichas no existen o no tienen equipos vigentes en el GECA: ' . implode(', ', array_slice($sinEquipos, 0, 20)) . (count($sinEquipos) > 20 ? '…' : '') . '.']);
+            }
+        }
+        if ($lista === []) {
+            throw new ValidationException(['La lista de equipos quedó vacía.']);
+        }
+        if (count($lista) > TicketService::MAX_EQUIPOS) {
+            throw new ValidationException(['Una tarea admite hasta ' . TicketService::MAX_EQUIPOS . ' equipos en su lista.']);
+        }
+        $buscar = $this->pdo->prepare('SELECT id FROM equipos WHERE serie = ?');
+        foreach ($lista as $serie => $eq) {
+            $buscar->execute([$serie]);
+            $id = $buscar->fetchColumn();
+            $lista[$serie]['equipo_id'] = $id !== false ? (int) $id : null;
+        }
+        return $lista;
     }
 
     /** Suma de lo atendido en la hoja de reportes. */
