@@ -510,7 +510,7 @@ final class TareaService
      * @param array<string, mixed> $actor supervisor que crea la tarea
      * @return list<array{id: int, folio: string}>
      */
-    public function generarOrdenes(int $tareaId, array $actor, int $categoriaId): array
+    public function generarOrdenes(int $tareaId, array $actor, int $categoriaId, ?array $soloFilas = null): array
     {
         $st = $this->pdo->prepare('SELECT * FROM tarea_asignaciones WHERE tarea_id = ? ORDER BY id');
         $st->execute([$tareaId]);
@@ -521,7 +521,9 @@ final class TareaService
         $filas = $this->pdo->prepare('SELECT te.id, te.equipo_id, te.datos, COALESCE(te.serie, e.serie) AS serie, e.marca, e.modelo, e.tipo_componente,
                                              u.ficha, u.nombre AS usuario_nombre
                                         FROM tarea_equipos te LEFT JOIN equipos e ON e.id = te.equipo_id LEFT JOIN usuarios u ON u.id = e.usuario_id
-                                       WHERE te.tarea_id = ? AND te.ticket_id IS NULL ORDER BY te.id');
+                                       WHERE te.tarea_id = ? AND te.ticket_id IS NULL'
+            . ($soloFilas !== null ? ' AND te.id IN (' . ($soloFilas === [] ? '0' : implode(',', array_map('intval', $soloFilas))) . ')' : '')
+            . ' ORDER BY te.id');
         $filas->execute([$tareaId]);
         $svc = new TicketService($this->pdo);
         $asignar = $this->pdo->prepare('UPDATE tickets SET agente_asignado_id = ? WHERE id = ?');
@@ -536,6 +538,120 @@ final class TareaService
             $tickets[] = ['id' => (int) $r['id'], 'folio' => (string) $r['folio']];
         }
         return $tickets;
+    }
+
+    /**
+     * Modificar una tarea (solo quien la asignó o el Admin TI): datos, agregar
+     * agentes y más carga (equipos a la lista o meta mayor). Lo ya reportado,
+     * intervenido o entregado no se toca; quien ya había cerrado su parte y
+     * recibe más carga vuelve a "en proceso".
+     *
+     * @param array<string, mixed> $actor
+     * @param array<string, mixed> $in titulo, instrucciones, prioridad, entrega_en, meta_cantidad, agentes[] (nuevos),
+     *                                 equipos_series, equipos_fichas, equipos_archivo, fichas_archivo, generar_tickets, categoria_id
+     * @return array{agentes: list<int>, filas: list<int>} agentes agregados y filas nuevas de la lista
+     */
+    public function editar(int $tareaId, array $actor, array $in): array
+    {
+        $t = $this->detalle($tareaId);
+        if ($t === null) {
+            throw new ValidationException(['La tarea no existe.']);
+        }
+        if ((int) $t['supervisor_id'] !== (int) $actor['id'] && ($actor['rol'] ?? '') !== 'admin_ti') {
+            throw new ValidationException(['Solo el supervisor que asignó la tarea puede modificarla.']);
+        }
+        $titulo = trim((string) preg_replace('/\s+/u', ' ', (string) ($in['titulo'] ?? '')));
+        $instrucciones = trim(str_replace(["\r\n", "\r"], "\n", (string) ($in['instrucciones'] ?? '')));
+        $prioridad = (string) ($in['prioridad'] ?? 'media');
+        $entrega = self::fecha((string) ($in['entrega_en'] ?? ''));
+        $errors = [];
+        if (mb_strlen($titulo) < 3 || mb_strlen($titulo) > 180) {
+            $errors[] = 'El título debe tener entre 3 y 180 caracteres.';
+        }
+        if (mb_strlen($instrucciones) < 5 || mb_strlen($instrucciones) > 5000) {
+            $errors[] = 'Escribe las instrucciones (5 a 5000 caracteres).';
+        }
+        if (!array_key_exists($prioridad, Catalog::PRIORIDADES)) {
+            $errors[] = 'Prioridad inválida.';
+        }
+        if ($entrega === null) {
+            $errors[] = 'Indica la fecha y hora de entrega.';
+        } elseif ($entrega !== (string) $t['entrega_en'] && $entrega <= date('Y-m-d H:i:s')) {
+            $errors[] = 'La nueva fecha de entrega debe ser futura.';
+        }
+
+        // Agentes nuevos (de sus instalaciones y que no estén ya en la tarea).
+        $ya = array_map(static fn (array $a): int => (int) $a['agente_id'], $t['asignaciones']);
+        $nuevosAgentes = array_values(array_diff(array_unique(array_filter(array_map('intval', (array) ($in['agentes'] ?? [])))), $ya));
+        $permitidos = array_column((new Alcance($this->pdo))->agentesDe((int) $t['supervisor_id']), 'id');
+        if (array_diff($nuevosAgentes, $permitidos) !== [] && ($actor['rol'] ?? '') !== 'admin_ti') {
+            $errors[] = 'Solo puedes agregar agentes de tus instalaciones.';
+        }
+
+        // Más carga: equipos nuevos a la lista (se omiten los que ya están) o meta mayor.
+        $conLista = $this->conLista() && ($t['lista'] !== [] || (string) ($t['meta_unidad'] ?? '') === 'equipos' || $t['meta_unidad'] === null);
+        $nuevosEquipos = [];
+        $hayNuevos = false;
+        foreach (['equipos_series', 'equipos_archivo', 'equipos_fichas', 'fichas_archivo'] as $k) {
+            $hayNuevos = $hayNuevos || trim((string) ($in[$k] ?? '')) !== '';
+        }
+        if ($hayNuevos && $conLista) {
+            try {
+                $existentes = array_flip(array_map(static fn (array $q): string => strtoupper((string) $q['serie']), $t['lista']));
+                $nuevosEquipos = array_diff_key($this->armarLista($in), $existentes);
+            } catch (ValidationException $e) {
+                $errors = array_merge($errors, $e->errors());
+            }
+            if ($nuevosEquipos !== [] && !in_array((string) ($in['generar_tickets'] ?? ''), ['si', 'no'], true)) {
+                $errors[] = 'Indica si se genera una orden de servicio por cada equipo nuevo.';
+            }
+            if (count($t['lista']) + count($nuevosEquipos) > TicketService::MAX_EQUIPOS) {
+                $errors[] = 'Una tarea admite hasta ' . TicketService::MAX_EQUIPOS . ' equipos en su lista.';
+            }
+        }
+        $meta = isset($t['meta_cantidad']) ? (int) $t['meta_cantidad'] : null;
+        $metaNueva = $meta;
+        if ($t['lista'] === [] && $nuevosEquipos === [] && $t['meta_unidad'] !== null && trim((string) ($in['meta_cantidad'] ?? '')) !== '') {
+            $metaNueva = (int) $in['meta_cantidad'];
+            if ($metaNueva < 1 || $metaNueva > 100000) {
+                $errors[] = 'La meta por agente debe estar entre 1 y 100 000.';
+            }
+        }
+        if ($errors !== []) {
+            throw new ValidationException($errors);
+        }
+
+        $filasNuevas = [];
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->prepare('UPDATE tareas SET titulo = ?, instrucciones = ?, prioridad = ?, entrega_en = ? WHERE id = ?')
+                ->execute([$titulo, $instrucciones, $prioridad, $entrega, $tareaId]);
+            $ins = $this->pdo->prepare('INSERT INTO tarea_asignaciones (tarea_id, agente_id) VALUES (?, ?)');
+            foreach ($nuevosAgentes as $ag) {
+                $ins->execute([$tareaId, $ag]);
+            }
+            if ($nuevosEquipos !== []) {
+                $insEq = $this->pdo->prepare('INSERT INTO tarea_equipos (tarea_id, equipo_id, serie, datos) VALUES (?, ?, ?, ?)');
+                foreach ($nuevosEquipos as $serie => $eq) {
+                    $insEq->execute([$tareaId, $eq['equipo_id'], (string) $serie, $eq['datos']]);
+                    $filasNuevas[] = (int) $this->pdo->lastInsertId();
+                }
+                $metaNueva = count($t['lista']) + count($nuevosEquipos);
+                $this->pdo->prepare("UPDATE tareas SET meta_unidad = 'equipos', meta_cantidad = ? WHERE id = ?")->execute([$metaNueva, $tareaId]);
+            } elseif ($metaNueva !== $meta) {
+                $this->pdo->prepare('UPDATE tareas SET meta_cantidad = ? WHERE id = ?')->execute([$metaNueva, $tareaId]);
+            }
+            // Más carga: se puede volver a avisar el 100 % y quien ya había cerrado vuelve a trabajar.
+            if ($nuevosEquipos !== [] || ($metaNueva ?? 0) > ($meta ?? 0)) {
+                $this->pdo->prepare('UPDATE tarea_asignaciones SET completa_avisada_en = NULL WHERE tarea_id = ?')->execute([$tareaId]);
+                $this->pdo->prepare("UPDATE tarea_asignaciones SET estado = 'en_proceso' WHERE tarea_id = ? AND estado = 'entregada'")->execute([$tareaId]);
+            }
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+        return ['agentes' => $nuevosAgentes, 'filas' => $filasNuevas];
     }
 
     /**

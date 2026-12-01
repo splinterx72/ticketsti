@@ -356,3 +356,37 @@ function test_tarea_desde_excel_con_datos_series_fuera_del_inventario_y_ordenes_
     assert_eq((int) scalar('SELECT COUNT(*) FROM tickets'), 3, 'siguen 3 tickets');
     assert_eq($svc->totalesLista($id)['atendidos'], 1, 'cuenta como intervenido');
 }
+
+function test_supervisor_modifica_tarea_agrega_agente_y_mas_carga(): void
+{
+    $t = equipo_tareas();
+    $pdo = test_pdo();
+    $svc = new TareaService($pdo);
+    $u = usuario('22222');
+    foreach (['E-1', 'E-2', 'E-3'] as $s) {
+        equipo_geca($u, $s);
+    }
+    $id = $svc->crear($t['sup'], tarea_form([$t['a1']], ['meta_unidad' => '', 'equipos_series' => 'E-1', 'generar_tickets' => 'no', 'evidencias' => []]), []);
+    $a1 = asignacion_de($id, $t['a1']);
+    $fila = (string) scalar('SELECT id FROM tarea_equipos WHERE serie = ?', ['E-1']);
+    $svc->intervenir($a1, $t['a1'], [$fila], '', false);
+    $svc->cambiarEstado($a1, $t['a1'], 'entregar', '', []);
+    $base = ['titulo' => 'Inventario ampliado', 'instrucciones' => 'Revisar los equipos de la lista.', 'prioridad' => 'alta',
+             'entrega_en' => date('Y-m-d\TH:i', strtotime('+5 days')), 'meta_cantidad' => ''];
+
+    assert_throws(ValidationException::class, fn () => $svc->editar($id, $t['a1'], $base), 'un agente no modifica');
+    assert_throws(ValidationException::class, fn () => $svc->editar($id, $t['sup'], $base + ['equipos_series' => 'E-2']), 'con equipos nuevos se pregunta por las órdenes');
+    $r = $svc->editar($id, $t['sup'], $base + ['agentes' => [(string) $t['a2']['id']], 'equipos_series' => "E-1\nE-2\nNUEVA-9", 'generar_tickets' => 'si', 'categoria_id' => (string) scalar('SELECT MIN(id) FROM categorias')]);
+    assert_eq(count($r['agentes']), 1, 'agente agregado');
+    assert_eq(count($r['filas']), 2, 'E-1 ya estaba: solo 2 nuevos');
+    assert_eq((int) scalar('SELECT meta_cantidad FROM tareas WHERE id = ?', [$id]), 3, 'la meta crece con la lista');
+    assert_eq(scalar('SELECT titulo FROM tareas WHERE id = ?', [$id]), 'Inventario ampliado', 'datos actualizados');
+    assert_eq(scalar('SELECT estado FROM tarea_asignaciones WHERE id = ?', [$a1]), 'en_proceso', 'quien ya había cerrado vuelve a trabajar');
+    assert_eq(count($svc->generarOrdenes($id, $t['sup'], (int) scalar('SELECT MIN(id) FROM categorias'), $r['filas'])), 2, 'órdenes solo para los nuevos');
+    assert_eq((int) scalar('SELECT COUNT(*) FROM tarea_equipos WHERE tarea_id = ? AND ticket_id IS NULL', [$id]), 1, 'el ya intervenido sin orden no recibe una');
+
+    // Tarea sin lista: subir la meta por agente.
+    $id2 = $svc->crear($t['sup'], tarea_form([$t['a1']], ['meta_unidad' => 'usuarios', 'meta_cantidad' => '5', 'evidencias' => []]), []);
+    $svc->editar($id2, $t['sup'], ['meta_cantidad' => '8'] + $base);
+    assert_eq((int) scalar('SELECT meta_cantidad FROM tareas WHERE id = ?', [$id2]), 8, 'meta mayor');
+}

@@ -168,6 +168,8 @@ if (!$installMode) {
     $router->get('/tareas/nueva', [TareaController::class, 'create']);
     $router->post('/tareas/nueva', [TareaController::class, 'store']);
     $router->get('/tareas/{id}', [TareaController::class, 'show']);
+    $router->get('/tareas/{id}/editar', [TareaController::class, 'edit']);
+    $router->post('/tareas/{id}/editar', [TareaController::class, 'update']);
     $router->get('/tareas/archivo/{id}', [TareaController::class, 'archivo']);
     $router->post('/tareas/asignacion/{id}/iniciar', [TareaController::class, 'iniciar']);
     $router->post('/tareas/asignacion/{id}/entregar', [TareaController::class, 'entregar']);

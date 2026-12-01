@@ -35,7 +35,12 @@ $archivoLink = static fn (array $f): string => '<a href="' . e(url('/tareas/arch
             <span class="badge <?= $vencida ? 'text-bg-danger' : 'text-bg-light border' ?>"><i class="bi bi-calendar-event me-1"></i>Entrega <?= e(fecha_mx($t['entrega_en'])) ?></span>
         </div>
     </div>
-    <a href="<?= e(url('/tareas')) ?>" class="btn btn-link"><i class="bi bi-arrow-left me-1"></i>Tareas</a>
+    <div class="d-flex gap-2">
+        <?php if ((int) $t['supervisor_id'] === (int) ($authUser['id'] ?? 0) || ($authUser['rol'] ?? '') === 'admin_ti'): ?>
+            <a href="<?= e(url('/tareas/' . (int) $t['id'] . '/editar')) ?>" class="btn btn-outline-primary"><i class="bi bi-pencil me-1"></i>Modificar tarea</a>
+        <?php endif; ?>
+        <a href="<?= e(url('/tareas')) ?>" class="btn btn-link"><i class="bi bi-arrow-left me-1"></i>Tareas</a>
+    </div>
 </div>
 
 <div class="row g-4">

@@ -303,7 +303,8 @@ final class Notifier
     //  Tareas del supervisor (spec 7.6)
     // ------------------------------------------------------------------
 
-    public static function tareaAsignada(int $tareaId): void
+    /** @param list<int>|null $soloAgentes al modificar la tarea: solo a los agentes agregados */
+    public static function tareaAsignada(int $tareaId, ?array $soloAgentes = null): void
     {
         $t = (new \App\Services\TareaService(Database::getInstance()))->detalle($tareaId);
         if ($t === null) {
@@ -317,6 +318,9 @@ final class Notifier
             $datos['Evidencias'] = implode('; ', array_map(static fn (array $e): string => $e['descripcion'], $t['evidencias']));
         }
         foreach ($t['asignaciones'] as $a) {
+            if ($soloAgentes !== null && !in_array((int) $a['agente_id'], $soloAgentes, true)) {
+                continue;
+            }
             self::queue(
                 (string) $a['agente_email'],
                 "[{$t['folio']}] Nueva tarea: {$t['titulo']}",

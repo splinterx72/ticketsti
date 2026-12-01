@@ -103,6 +103,81 @@ final class TareaController extends Controller
         redirect('/tareas/' . $id);
     }
 
+    /** GET /tareas/{id}/editar: solo el supervisor que la asignó (o el Admin TI). */
+    public function edit(int $id): void
+    {
+        $this->requireModulo('tareas', Roles::SUPERVISION);
+        $svc = new TareaService(Database::getInstance());
+        $t = $this->tareaPropia($svc, $id);
+        $ya = array_map(static fn (array $a): int => (int) $a['agente_id'], $t['asignaciones']);
+        $this->view('tareas/editar', [
+            'title'      => 'Modificar ' . $t['folio'],
+            'tarea'      => $t,
+            'agentes'    => array_values(array_filter(
+                (new Alcance(Database::getInstance()))->agentesDe((int) $t['supervisor_id']),
+                static fn (array $a): bool => !in_array((int) $a['id'], $ya, true)
+            )),
+            'conLista'   => $svc->conLista(),
+            'categorias' => (new \App\Services\CategoriaService(Database::getInstance()))->todas(true),
+        ]);
+    }
+
+    /** POST /tareas/{id}/editar */
+    public function update(int $id): void
+    {
+        $this->requireModulo('tareas', Roles::SUPERVISION);
+        $this->verifyCsrf();
+        $svc = new TareaService(Database::getInstance());
+        $this->tareaPropia($svc, $id);
+        $in = [];
+        foreach (['titulo', 'prioridad', 'entrega_en', 'meta_cantidad', 'generar_tickets', 'categoria_id'] as $c) {
+            $in[$c] = $this->input($c);
+        }
+        foreach (['instrucciones', 'equipos_series', 'equipos_fichas', 'equipos_archivo', 'fichas_archivo'] as $c) {
+            $in[$c] = is_string($_POST[$c] ?? null) ? (string) $_POST[$c] : '';
+        }
+        $in['agentes'] = array_map('strval', (array) ($_POST['agentes'] ?? []));
+        try {
+            $r = $svc->editar($id, Auth::user(), $in);
+        } catch (ValidationException $e) {
+            foreach ($e->errors() as $error) {
+                Session::flash('danger', $error);
+            }
+            $this->rememberInput(['titulo', 'prioridad', 'entrega_en', 'meta_cantidad', 'instrucciones', 'equipos_series', 'equipos_fichas',
+                'equipos_archivo', 'fichas_archivo', 'generar_tickets', 'categoria_id']);
+            redirect('/tareas/' . $id . '/editar');
+        }
+        $partes = ['Tarea actualizada.'];
+        if ($r['agentes'] !== []) {
+            Notifier::tareaAsignada($id, $r['agentes']);
+            $partes[] = count($r['agentes']) . ' agente(s) agregado(s); les llegará un correo.';
+        }
+        if ($r['filas'] !== []) {
+            $partes[] = count($r['filas']) . ' equipo(s) agregado(s) a la lista.';
+            if ($in['generar_tickets'] === 'si') {
+                try {
+                    $ordenes = $svc->generarOrdenes($id, Auth::user(), (int) $in['categoria_id'], $r['filas']);
+                    $partes[] = count($ordenes) . ' orden(es) de servicio generada(s).';
+                } catch (ValidationException $e) {
+                    Session::flash('warning', 'No se pudieron generar todas las órdenes: ' . implode(' ', $e->errors()));
+                }
+            }
+        }
+        Session::flash('success', implode(' ', $partes));
+        redirect('/tareas/' . $id);
+    }
+
+    /** @return array<string, mixed> */
+    private function tareaPropia(TareaService $svc, int $id): array
+    {
+        $t = $svc->detalle($id);
+        $user = Auth::user();
+        if ($t === null || ((int) $t['supervisor_id'] !== (int) $user['id'] && $user['rol'] !== 'admin_ti')) {
+            throw new HttpException(404, 'La tarea no existe.');
+        }
+        return $t;
+    }
+
     public function show(int $id): void
     {
         $this->requireModulo('tareas', Roles::TI);
