@@ -344,3 +344,8 @@ html:has(.installer-bg) { background: #0a4f62; }
 .firma-pad canvas.is-invalid { outline: 2px solid #dc3545; }
 .firma-pad::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: 28px; border-bottom: 1px solid #c4ced6; pointer-events: none; }
 .firma-limpiar { position: absolute; top: .4rem; right: .4rem; font-size: .75rem; padding: .1rem .5rem; }
+
+/* --- Mesa de Tickets: destacada en el menú de TI --- */
+.navbar .nav-mesa { background: rgba(255, 255, 255, .14); border-radius: .5rem; font-weight: 600; }
+.navbar .nav-mesa.active, .navbar .nav-mesa:hover { background: rgba(255, 255, 255, .24); }
+.turno { font-family: var(--mesa-font-condensed); font-weight: 700; letter-spacing: .02em; }

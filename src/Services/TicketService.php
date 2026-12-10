@@ -164,8 +164,27 @@ final class TicketService
         $userId = (int) $user['id'];
         $creadoPor = null;
         $para = (int) ($in['para_usuario_id'] ?? 0);
+        // Mesa de Tickets: TI levanta a nombre de cualquier trabajador (teléfono, presencial…).
+        $mesa = $esTi && ($in['mesa'] ?? '') === '1';
+        $mesaSvc = new MesaService($this->pdo);
+        $mesaInst = null;
+        if ($mesa) {
+            if ($para <= 0) {
+                throw new ValidationException(['Busca y elige al trabajador que reporta.']);
+            }
+            $st = $this->pdo->prepare('SELECT activo FROM usuarios WHERE id = ?');
+            $st->execute([$para]);
+            if ((int) $st->fetchColumn() !== 1) {
+                throw new ValidationException(['El trabajador no existe o está inactivo.']);
+            }
+            $mesaInst = (int) ($in['mesa_instalacion_id'] ?? 0);
+            $mias = array_column($mesaSvc->instalacionesDe($user), 'id');
+            if (!in_array($mesaInst, $mias, true) && ($user['rol'] ?? '') !== 'admin_ti') {
+                throw new ValidationException(['Elige una de tus instalaciones para la Mesa de Tickets.']);
+            }
+        }
         if ($para > 0 && $para !== $userId) {
-            if (!(new DelegacionService($this->pdo))->puedeLevantarPor($userId, $para)
+            if (!$mesa && !(new DelegacionService($this->pdo))->puedeLevantarPor($userId, $para)
                 && !(new Alcance($this->pdo))->puedeLevantarPara($user, $para)) {
                 throw new ValidationException(['No estás autorizado para levantar tickets a nombre de esa persona.']);
             }
@@ -261,11 +280,37 @@ final class TicketService
         $ubicaciones = new UbicacionFisicaService($this->pdo);
         $capturada = (int) ($in['reportada_ubicacion_fisica_id'] ?? 0) > 0;
         // En los tickets de TI la ubicación es opcional: el trabajo puede abarcar varios edificios.
-        if ($capturada || ($ubicaciones->hayCatalogo() && !$esTipoTi)) {
+        // En la Mesa también es opcional (quien llama no siempre sabe dónde está); la instalación es la de la mesa.
+        if ($capturada || ($ubicaciones->hayCatalogo() && !$esTipoTi && !$mesa)) {
             try {
                 $fisica = $ubicaciones->validar($in, 'reportada');
+                if ($mesa && $fisica['instalacion_id'] !== $mesaInst) {
+                    $errors[] = 'La ubicación debe ser de la instalación donde estás atendiendo.';
+                }
             } catch (ValidationException $e) {
                 $errors = array_merge($errors, $e->errors());
+            }
+        }
+        $canal = $mesa ? (string) ($in['canal'] ?? '') : 'portal';
+        if ($mesa && !array_key_exists($canal, MesaService::CANALES)) {
+            $errors[] = 'Indica por dónde llegó el reporte (teléfono, presencial, correo o Teams).';
+        }
+        $reportaNombre = $mesa ? self::cleanLine((string) ($in['reporta_nombre'] ?? '')) : '';
+        $reportaExt = $mesa ? self::cleanLine((string) ($in['reporta_ext'] ?? '')) : '';
+        if (mb_strlen($reportaNombre) > 150 || mb_strlen($reportaExt) > 30) {
+            $errors[] = 'El nombre o la extensión de quien reporta son demasiado largos.';
+        }
+        // A quién se asigna desde la Mesa: fila (nadie), yo, u otro agente de TI.
+        $asignar = $mesa ? (string) ($in['asignar'] ?? 'fila') : 'fila';
+        $asignarA = null;
+        if ($asignar === 'yo') {
+            $asignarA = (int) $user['id'];
+        } elseif (ctype_digit($asignar) && (int) $asignar > 0) {
+            $st = $this->pdo->prepare('SELECT id FROM usuarios WHERE id = ? AND activo = 1 AND rol IN (' . Roles::sqlIn(Roles::TI) . ')');
+            $st->execute([(int) $asignar]);
+            $asignarA = ($ag = $st->fetchColumn()) !== false ? (int) $ag : null;
+            if ($asignarA === null) {
+                $errors[] = 'El agente elegido no es válido.';
             }
         }
 
@@ -296,6 +341,23 @@ final class TicketService
                 'discrepancia_ubicacion' => $discrepancia ? 1 : 0,
             ] + self::camposFisicos($fisica));
             $vinculado = null;
+            $instTicket = $fisica['instalacion_id'] ?? $mesaInst;
+            if ($mesa && $fisica === null && $mesaInst !== null) {
+                $this->pdo->prepare('UPDATE tickets SET instalacion_id = ? WHERE id = ?')->execute([$mesaInst, $id]);
+            }
+            // Turno del día por instalación (KM45-DIC-10-007) para la fila de la Mesa.
+            if ($mesaSvc->disponible()) {
+                $turno = $instTicket !== null && !$esTipoTi ? $mesaSvc->siguienteTurno((int) $instTicket) : null;
+                $this->pdo->prepare(
+                    'UPDATE tickets SET turno = ?, turno_fecha = ?, turno_num = ?, canal = ?, reporta_nombre = ?, reporta_ext = ? WHERE id = ?'
+                )->execute([
+                    $turno['turno'] ?? null, $turno['fecha'] ?? null, $turno['num'] ?? null, $esTipoTi ? null : $canal,
+                    $reportaNombre !== '' ? $reportaNombre : null, $reportaExt !== '' ? $reportaExt : null, $id,
+                ]);
+            }
+            if ($mesa) {
+                $this->actualizarContacto($userId, (string) ($in['correo_trabajador'] ?? ''), (string) ($in['ext_trabajador'] ?? ''));
+            }
             if ($equipo !== null && $fisica !== null) {
                 // La ubicación física real del equipo siempre refleja el último reporte.
                 $this->pdo->prepare(
@@ -319,6 +381,14 @@ final class TicketService
                 $this->pdo->prepare('UPDATE tickets SET agente_asignado_id = ?, atendido_en = CURRENT_TIMESTAMP WHERE id = ?')->execute([$userId, $id]);
                 $asignadoA = null;
                 $tareaCompleta = $this->sumarATarea((int) ($in['tarea_asignacion_id'] ?? 0), $user, $id, $folio, $titulo, $equiposTi);
+            } elseif ($mesa) {
+                // Mesa: queda en la fila por turno, o asignado a quien lo atiende ya.
+                $asignadoA = null;
+                if ($asignarA !== null) {
+                    $this->pdo->prepare('UPDATE tickets SET agente_asignado_id = ?, estado_id = ?, atendido_en = CURRENT_TIMESTAMP WHERE id = ?')
+                        ->execute([$asignarA, Catalog::estadoIdPorNombre(Catalog::ESTADO_EN_PROCESO), $id]);
+                    $asignadoA = $asignarA !== (int) $user['id'] ? $asignarA : null;
+                }
             } else {
                 $asignadoA = (new AsignadorService($this->pdo))->alCrear($id);
             }
@@ -649,6 +719,181 @@ final class TicketService
         }
         $r = $tareas->reportar($asignacionId, $user, "Ticket {$folio}: {$titulo}" . ($equipos !== [] ? ' (' . count($equipos) . (count($equipos) === 1 ? ' equipo)' : ' equipos)') : ''), $cantidad, [], $ticketId);
         return $r['completa'] ? $asignacionId : null;
+    }
+
+    /**
+     * Corregir los datos de un ticket (agente o supervisor de TI): título,
+     * descripción, tipo, trabajador (por ficha), equipo y componente,
+     * ubicación, canal y quién reporta. Cada cambio queda en la bitácora
+     * (visible para el solicitante).
+     *
+     * @param array<string, mixed> $ticket fila de find()
+     * @param array<string, mixed> $actor
+     * @param array<string, string> $in
+     * @return int número de cambios
+     */
+    public function editarDatos(array $ticket, array $actor, array $in): int
+    {
+        $errors = [];
+        $titulo = self::cleanLine($in['titulo'] ?? '');
+        if (mb_strlen($titulo) < 5 || mb_strlen($titulo) > 180) {
+            $errors[] = 'El título debe tener entre 5 y 180 caracteres.';
+        }
+        $descripcion = self::cleanText($in['descripcion'] ?? '');
+        if (mb_strlen($descripcion) < 10 || mb_strlen($descripcion) > 5000) {
+            $errors[] = 'La descripción debe tener entre 10 y 5000 caracteres.';
+        }
+        // Tipo: los de TI y los automáticos no cambian; el formateo tampoco (lleva su formato).
+        $tipo = (string) $ticket['tipo_ticket'];
+        $editableTipo = in_array($tipo, ['incidencia', 'solicitud', 'garantia'], true);
+        if ($editableTipo && ($in['tipo_ticket'] ?? '') !== '' && $in['tipo_ticket'] !== $tipo) {
+            if (!in_array($in['tipo_ticket'], ['incidencia', 'solicitud', 'garantia'], true)) {
+                $errors[] = 'Tipo inválido.';
+            } else {
+                $tipo = (string) $in['tipo_ticket'];
+            }
+        }
+        // Trabajador (por ficha).
+        $solicitanteId = (int) $ticket['usuario_solicitante_id'];
+        $ficha = strtoupper(trim((string) ($in['ficha'] ?? '')));
+        if ($ficha !== '' && $ficha !== strtoupper((string) $ticket['solicitante_ficha'])) {
+            $st = $this->pdo->prepare('SELECT id FROM usuarios WHERE ficha = ? AND activo = 1');
+            $st->execute([$ficha]);
+            $nuevo = $st->fetchColumn();
+            if ($nuevo === false) {
+                $errors[] = "No existe un trabajador activo con la ficha {$ficha}.";
+            } else {
+                $solicitanteId = (int) $nuevo;
+            }
+        }
+        // Equipo: del trabajador (o ninguno) y componente.
+        $equipoId = (int) ($in['equipo_id'] ?? 0);
+        $equipo = null;
+        if ($equipoId > 0) {
+            foreach ($this->equiposDeUsuario($solicitanteId) as $eq) {
+                if ((int) $eq['id'] === $equipoId) {
+                    $equipo = $eq;
+                }
+            }
+            if ($equipo === null && $equipoId !== (int) ($ticket['equipo_id'] ?? 0)) {
+                $errors[] = 'El equipo elegido no está a nombre de ese trabajador.';
+            } elseif ($equipo === null) {
+                $equipo = ['id' => $equipoId, 'serie_monitor1' => $ticket['serie_monitor1'], 'serie_monitor2' => $ticket['serie_monitor2']];
+            }
+        }
+        $componente = $equipo === null ? 'general' : (string) ($in['componente_afectado'] ?? 'equipo');
+        if ($equipo !== null) {
+            $validos = ['equipo', 'general'];
+            if (!empty($equipo['serie_monitor1'])) {
+                $validos[] = 'monitor_1';
+            }
+            if (!empty($equipo['serie_monitor2'])) {
+                $validos[] = 'monitor_2';
+            }
+            if (!in_array($componente, $validos, true)) {
+                $errors[] = 'El componente no corresponde a ese equipo.';
+            }
+        }
+        // Ubicación física (opcional).
+        $fisica = null;
+        if ((int) ($in['reportada_ubicacion_fisica_id'] ?? 0) > 0) {
+            try {
+                $fisica = (new UbicacionFisicaService($this->pdo))->validar($in, 'reportada');
+            } catch (ValidationException $e) {
+                $errors = array_merge($errors, $e->errors());
+            }
+        }
+        $canal = (string) ($in['canal'] ?? ($ticket['canal'] ?? ''));
+        if ($canal !== '' && !array_key_exists($canal, MesaService::CANALES)) {
+            $errors[] = 'Canal inválido.';
+        }
+        $reportaNombre = self::cleanLine((string) ($in['reporta_nombre'] ?? ''));
+        $reportaExt = self::cleanLine((string) ($in['reporta_ext'] ?? ''));
+        if (mb_strlen($reportaNombre) > 150 || mb_strlen($reportaExt) > 30) {
+            $errors[] = 'El nombre o la extensión de quien reporta son demasiado largos.';
+        }
+        if ($errors !== []) {
+            throw new ValidationException($errors);
+        }
+
+        $cambios = [];
+        if ($titulo !== $ticket['titulo']) {
+            $cambios[] = 'título';
+        }
+        if ($descripcion !== self::cleanText((string) $ticket['descripcion'])) {
+            $cambios[] = 'descripción';
+        }
+        if ($tipo !== $ticket['tipo_ticket']) {
+            $cambios[] = 'tipo: ' . tipo_label((string) $ticket['tipo_ticket']) . ' → ' . tipo_label($tipo);
+        }
+        if ($solicitanteId !== (int) $ticket['usuario_solicitante_id']) {
+            $cambios[] = 'trabajador: ' . $ticket['solicitante_ficha'] . ' → ' . $ficha;
+        }
+        $equipoNuevo = $equipo !== null ? (int) $equipo['id'] : null;
+        if ($equipoNuevo !== ($ticket['equipo_id'] !== null ? (int) $ticket['equipo_id'] : null) || $componente !== $ticket['componente_afectado']) {
+            $cambios[] = 'equipo/componente';
+        }
+        $ubicacionCambia = $fisica !== null && (
+            $fisica['ubicacion_fisica_id'] !== (int) ($ticket['reportada_ubicacion_fisica_id'] ?? 0)
+            || $fisica['nivel_id'] !== (int) ($ticket['reportada_nivel_id'] ?? 0)
+            || $fisica['ala'] !== (string) ($ticket['reportada_ala'] ?? '')
+            || ($fisica['referencia'] ?? null) !== ($ticket['referencia'] ?? null)
+        );
+        if ($ubicacionCambia) {
+            $cambios[] = 'ubicación';
+        }
+        if ($canal !== (string) ($ticket['canal'] ?? '') || $reportaNombre !== (string) ($ticket['reporta_nombre'] ?? '') || $reportaExt !== (string) ($ticket['reporta_ext'] ?? '')) {
+            $cambios[] = 'canal / quién reporta';
+        }
+        if ($cambios === []) {
+            return 0;
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->prepare(
+                'UPDATE tickets SET titulo = ?, descripcion = ?, tipo_ticket = ?, usuario_solicitante_id = ?, equipo_id = ?, componente_afectado = ?
+                  WHERE id = ?'
+            )->execute([$titulo, $descripcion, $tipo, $solicitanteId, $equipoNuevo, $componente, (int) $ticket['id']]);
+            if ($tipo !== $ticket['tipo_ticket']) {
+                $this->pdo->prepare('UPDATE tickets SET departamento_id = ? WHERE id = ?')->execute([Catalog::departamentoParaTipo($tipo), (int) $ticket['id']]);
+            }
+            if ($ubicacionCambia) {
+                $this->pdo->prepare(
+                    'UPDATE tickets SET instalacion_id = ?, reportada_ubicacion_fisica_id = ?, reportada_nivel_id = ?, reportada_ala = ?, referencia = ? WHERE id = ?'
+                )->execute([$fisica['instalacion_id'], $fisica['ubicacion_fisica_id'], $fisica['nivel_id'], $fisica['ala'], $fisica['referencia'], (int) $ticket['id']]);
+            }
+            if ((new MesaService($this->pdo))->disponible()) {
+                $this->pdo->prepare('UPDATE tickets SET canal = ?, reporta_nombre = ?, reporta_ext = ? WHERE id = ?')
+                    ->execute([$canal !== '' ? $canal : null, $reportaNombre !== '' ? $reportaNombre : null, $reportaExt !== '' ? $reportaExt : null, (int) $ticket['id']]);
+            }
+            $this->insertComment((int) $ticket['id'], (int) $actor['id'], '[Sistema] Datos corregidos por ' . $actor['nombre'] . ': ' . implode('; ', $cambios) . '.', false);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+        return count($cambios);
+    }
+
+    /**
+     * Mesa de Tickets: guarda el correo y la extensión que dicta el trabajador
+     * (el correo solo si es válido y nadie más lo usa; si no, se ignora).
+     */
+    private function actualizarContacto(int $usuarioId, string $correo, string $ext): void
+    {
+        $correo = mb_strtolower(trim($correo));
+        if ($correo !== '' && filter_var($correo, FILTER_VALIDATE_EMAIL) !== false && mb_strlen($correo) <= 150) {
+            $st = $this->pdo->prepare('SELECT 1 FROM usuarios WHERE email = ? AND id <> ?');
+            $st->execute([$correo, $usuarioId]);
+            if (!$st->fetchColumn()) {
+                $this->pdo->prepare('UPDATE usuarios SET email = ? WHERE id = ?')->execute([$correo, $usuarioId]);
+            }
+        }
+        $ext = self::cleanLine($ext);
+        if ($ext !== '' && mb_strlen($ext) <= 30) {
+            $this->pdo->prepare('UPDATE usuarios SET telefono_ext = ? WHERE id = ?')->execute([$ext, $usuarioId]);
+        }
     }
 
     /** Máximo de equipos en un ticket de TI. */

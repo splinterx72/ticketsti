@@ -59,6 +59,8 @@ final class Installer
         'tarea_equipos',
         // Equipos x Contrato
         'contratos', 'contrato_documentos', 'contrato_equipos',
+        // Mesa de Tickets
+        'mesa_turnos',
     ];
 
     public const TIMEZONES = [

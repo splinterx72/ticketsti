@@ -277,7 +277,7 @@ final class UbicacionFisicaService
     // ------------------------------------------------------------------
 
     /** @param string|null $ciudad para "Lugar y fecha" de los formatos; null = no cambiarla */
-    public function guardarInstalacion(?int $id, string $nombre, bool $activo = true, ?string $ciudad = null): int
+    public function guardarInstalacion(?int $id, string $nombre, bool $activo = true, ?string $ciudad = null, ?string $clave = null): int
     {
         $nombre = trim((string) preg_replace('/\s+/u', ' ', $nombre));
         $ciudad = $ciudad !== null ? mb_substr(trim((string) preg_replace('/\s+/u', ' ', $ciudad)), 0, 120) : null;
@@ -296,6 +296,13 @@ final class UbicacionFisicaService
         $this->pdo->prepare('UPDATE instalaciones SET nombre = ?, activo = ? WHERE id = ?')->execute([$nombre, $activo ? 1 : 0, $id]);
         if ($ciudad !== null) {
             $this->pdo->prepare('UPDATE instalaciones SET ciudad = ? WHERE id = ?')->execute([$ciudad !== '' ? $ciudad : null, $id]);
+        }
+        if ($clave !== null && (new MesaService($this->pdo))->disponible()) {
+            $clave = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $clave));
+            if (strlen($clave) > 10) {
+                throw new ValidationException(['La clave corta admite hasta 10 letras o números.']);
+            }
+            $this->pdo->prepare('UPDATE instalaciones SET clave = ? WHERE id = ?')->execute([$clave !== '' ? $clave : null, $id]);
         }
         return $id;
     }

@@ -47,6 +47,11 @@ $rolLabel = \App\Core\Roles::LABELS;
             </button>
             <div class="collapse navbar-collapse" id="mainNav">
                 <ul class="navbar-nav me-auto">
+                    <?php if ($esTi): ?>
+                        <li class="nav-item">
+                            <a class="nav-link nav-mesa<?= $isActive('/mesa') ?>" href="<?= e(url('/mesa')) ?>"><i class="bi bi-telephone-inbound me-1"></i>Mesa de Tickets</a>
+                        </li>
+                    <?php endif; ?>
                     <li class="nav-item">
                         <a class="nav-link<?= $isActive('/') ?>" href="<?= e(url('/')) ?>"><i class="bi bi-speedometer2 me-1"></i>Inicio</a>
                     </li>

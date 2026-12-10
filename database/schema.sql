@@ -46,6 +46,7 @@ CREATE TABLE instalaciones (
     modo_asignacion ENUM('manual', 'sugerida', 'automatica') NOT NULL DEFAULT 'sugerida',
     remedy_activo TINYINT(1) NOT NULL DEFAULT 1,
     ciudad VARCHAR(120) NULL,
+    clave VARCHAR(10) NULL,
     activo TINYINT(1) NOT NULL DEFAULT 1,
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_instalacion_zona FOREIGN KEY (zona_id) REFERENCES zonas(id) ON DELETE SET NULL
@@ -294,6 +295,13 @@ CREATE TABLE tickets (
     sugerido_agente_id INT UNSIGNED NULL,
     folio_remedy VARCHAR(40) NULL,
     categoria_id INT UNSIGNED NULL,
+    turno VARCHAR(30) NULL,
+    turno_fecha DATE NULL,
+    turno_num SMALLINT UNSIGNED NULL,
+    canal ENUM('portal', 'telefono', 'presencial', 'correo', 'teams') NULL,
+    reporta_nombre VARCHAR(150) NULL,
+    reporta_ext VARCHAR(30) NULL,
+    fuera_de_turno TINYINT(1) NOT NULL DEFAULT 0,
     departamento_id INT UNSIGNED NOT NULL,
     estado_id TINYINT UNSIGNED NOT NULL,
     equipo_id INT UNSIGNED NULL,
@@ -324,7 +332,8 @@ CREATE TABLE tickets (
     CONSTRAINT fk_ticket_equipo FOREIGN KEY (equipo_id) REFERENCES equipos(id) ON DELETE SET NULL,
     CONSTRAINT fk_ticket_ubicacion FOREIGN KEY (ubicacion_reportada_id) REFERENCES ubicaciones(id) ON DELETE SET NULL,
     INDEX idx_tickets_tablero (estado_id, departamento_id),
-    INDEX idx_tickets_discrepancia (discrepancia_ubicacion)
+    INDEX idx_tickets_discrepancia (discrepancia_ubicacion),
+    INDEX idx_tickets_turno (instalacion_id, turno_fecha, turno_num)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Varios equipos por ticket (tickets de TI: tareas, levantamientos, altas, bajas…).
@@ -334,6 +343,15 @@ CREATE TABLE ticket_equipos (
     PRIMARY KEY (ticket_id, equipo_id),
     CONSTRAINT fk_tequ_ticket FOREIGN KEY (ticket_id) REFERENCES tickets(id) ON DELETE CASCADE,
     CONSTRAINT fk_tequ_equipo FOREIGN KEY (equipo_id) REFERENCES equipos(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Mesa de Tickets: consecutivo del día por instalación (turno KM45-DIC-10-007).
+CREATE TABLE mesa_turnos (
+    instalacion_id INT UNSIGNED NOT NULL,
+    fecha DATE NOT NULL,
+    ultimo SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (instalacion_id, fecha),
+    CONSTRAINT fk_mturno_instalacion FOREIGN KEY (instalacion_id) REFERENCES instalaciones(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE comentarios (

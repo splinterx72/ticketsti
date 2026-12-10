@@ -102,6 +102,11 @@ $vigencia = static function (array $a): string {
                     <label class="form-label small fw-semibold mb-1" for="ciudad">Ciudad (para "lugar y fecha" de los formatos)</label>
                     <input type="text" id="ciudad" name="ciudad" class="form-control" value="<?= e($i['ciudad'] ?? '') ?>" maxlength="120" placeholder="Ej. Ciudad del Carmen, Campeche">
                 </div>
+                <div class="col-sm-6">
+                    <label class="form-label small fw-semibold mb-1" for="clave">Clave corta (turnos de la Mesa)</label>
+                    <input type="text" id="clave" name="clave" class="form-control font-monospace text-uppercase" maxlength="10" value="<?= e($i['clave'] ?? '') ?>" placeholder="<?= e(\App\Services\MesaService::claveDe((string) $i['nombre'], null)) ?>">
+                    <div class="form-text">Turno: <span class="font-monospace"><?= e(\App\Services\MesaService::claveDe((string) $i['nombre'], $i['clave'] ?? null)) ?>-DIC-10-007</span>. Vacía = se toma del nombre.</div>
+                </div>
                 <div class="col-12 text-end"><button class="btn btn-sm btn-primary" type="submit">Guardar</button></div>
             </form>
         </div>

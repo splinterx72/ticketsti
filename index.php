@@ -9,6 +9,7 @@ declare(strict_types=1);
  */
 
 use App\Config\Database;
+use App\Controllers\MesaController;
 use App\Controllers\ContratoController;
 use App\Controllers\ImportarController;
 use App\Controllers\ResguardoController;
@@ -194,6 +195,13 @@ if (!$installMode) {
     $router->post('/formatos/{id}/inventario', [FormatoController::class, 'inventario']);
     $router->get('/ti/equipos/buscar', [TiController::class, 'buscarEquipos']);
     $router->post('/importar/hoja', [ImportarController::class, 'hoja']);
+    $router->get('/mesa', [MesaController::class, 'index']);
+    $router->post('/mesa', [MesaController::class, 'store']);
+    $router->post('/mesa/siguiente', [MesaController::class, 'siguiente']);
+    $router->post('/mesa/{id}/tomar', [MesaController::class, 'tomar']);
+    $router->post('/mesa/{id}/cerrar', [MesaController::class, 'cerrar']);
+    $router->get('/tickets/{id}/editar', [TicketController::class, 'edit']);
+    $router->post('/tickets/{id}/editar', [TicketController::class, 'updateDatos']);
     $router->post('/ti/mi-estado', [TiController::class, 'myStatus']);
 
     // Mi cuenta.

@@ -212,6 +212,58 @@ final class TicketController extends Controller
         redirect('/tickets/' . $result['id']);
     }
 
+    /** GET /tickets/{id}/editar: TI (agente o supervisor) corrige todos los datos del ticket. */
+    public function edit(int $id): void
+    {
+        $this->requireRole(Roles::TI);
+        $pdo = Database::getInstance();
+        $svc = new TicketService($pdo);
+        $t = $svc->find($id);
+        if (!self::acceso(Auth::user(), $t)[1]) {
+            throw new HttpException(404, 'El ticket solicitado no existe.');
+        }
+        // Si se cambió la ficha en el formulario (?ficha=), se muestran los equipos de ese trabajador.
+        $ficha = strtoupper(trim((string) ($_GET['ficha'] ?? $t['solicitante_ficha'])));
+        $st = $pdo->prepare('SELECT id, ficha, nombre FROM usuarios WHERE ficha = ? AND activo = 1');
+        $st->execute([$ficha]);
+        $trab = $st->fetch() ?: ['id' => $t['usuario_solicitante_id'], 'ficha' => $t['solicitante_ficha'], 'nombre' => $t['solicitante_nombre']];
+        $this->view('tickets/editar', [
+            'title'    => 'Editar ' . $t['folio'],
+            'ticket'   => $t,
+            'trab'     => $trab,
+            'equipos'  => $svc->equiposDeUsuario((int) $trab['id']),
+            'catalogo' => (new UbicacionFisicaService($pdo))->catalogo(),
+        ]);
+    }
+
+    /** POST /tickets/{id}/editar */
+    public function updateDatos(int $id): void
+    {
+        $this->requireRole(Roles::TI);
+        $this->verifyCsrf();
+        $svc = new TicketService(Database::getInstance());
+        $t = $svc->find($id);
+        if (!self::acceso(Auth::user(), $t)[1]) {
+            throw new HttpException(404, 'El ticket solicitado no existe.');
+        }
+        $in = [];
+        foreach (['titulo', 'tipo_ticket', 'ficha', 'equipo_id', 'componente_afectado', 'canal', 'reporta_nombre', 'reporta_ext',
+                  'reportada_instalacion_id', 'reportada_ubicacion_fisica_id', 'reportada_nivel_id', 'reportada_ala', 'reportada_referencia'] as $k) {
+            $in[$k] = $this->input($k);
+        }
+        $in['descripcion'] = is_string($_POST['descripcion'] ?? null) ? (string) $_POST['descripcion'] : '';
+        try {
+            $n = $svc->editarDatos($t, Auth::user(), $in);
+            Session::flash($n > 0 ? 'success' : 'info', $n > 0 ? 'Datos del ticket corregidos; quedó en el seguimiento.' : 'No hubo cambios.');
+        } catch (ValidationException $e) {
+            foreach ($e->errors() as $error) {
+                Session::flash('danger', $error);
+            }
+            redirect('/tickets/' . $id . '/editar?ficha=' . rawurlencode($in['ficha']));
+        }
+        redirect('/tickets/' . $id);
+    }
+
     public function show(int $id): void
     {
         $this->requireLogin();

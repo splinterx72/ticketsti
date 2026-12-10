@@ -22,7 +22,9 @@ $monitor = match ($t['componente_afectado']) {
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
     <div>
-        <div class="small text-body-secondary font-monospace"><?= e($t['folio']) ?> · <?= e(tipo_label($t['tipo_ticket'])) ?></div>
+        <div class="small text-body-secondary font-monospace"><?= e($t['folio']) ?> · <?= e(tipo_label($t['tipo_ticket'])) ?>
+            <?php if (!empty($t['turno'])): ?> · <span class="turno text-body">Turno <?= e($t['turno']) ?></span><?php endif; ?>
+            <?php if (!empty($t['fuera_de_turno'])): ?> <span class="badge text-bg-warning">Tomado fuera de turno</span><?php endif; ?></div>
         <h1 class="h4 mb-1"><?= e($t['titulo']) ?></h1>
         <div class="d-flex flex-wrap gap-1">
             <?= estado_badge($t['estado_nombre'], $t['estado_color']) ?>
@@ -32,7 +34,14 @@ $monitor = match ($t['componente_afectado']) {
             <?php endif; ?>
         </div>
     </div>
-    <a href="<?= e(url($esTi ? '/ti/tickets' : '/tickets')) ?>" class="btn btn-link"><i class="bi bi-arrow-left me-1"></i><?= $esTi ? 'Bandeja' : 'Mis tickets' ?></a>
+    <div class="d-flex gap-2">
+        <?php if ($esTi): ?>
+            <a href="<?= e(url('/tickets/' . (int) $t['id'] . '/editar')) ?>" class="btn btn-outline-primary"><i class="bi bi-pencil-square me-1"></i>Editar ticket</a>
+            <a href="<?= e(url('/mesa')) ?>" class="btn btn-link"><i class="bi bi-arrow-left me-1"></i>Mesa</a>
+        <?php else: ?>
+            <a href="<?= e(url('/tickets')) ?>" class="btn btn-link"><i class="bi bi-arrow-left me-1"></i>Mis tickets</a>
+        <?php endif; ?>
+    </div>
 </div>
 
 <div class="row g-4">
@@ -46,6 +55,12 @@ $monitor = match ($t['componente_afectado']) {
                         <strong class="text-body"><?= e($t['solicitante_nombre']) ?></strong> abrió este ticket <?= e(hace($t['creado_en'])) ?>
                     <?php endif; ?>
                     <span title="<?= e(fecha_mx($t['creado_en'])) ?>">(<?= e(fecha_mx($t['creado_en'])) ?>)</span>
+                    <?php if (!empty($t['canal']) && $t['canal'] !== 'portal'): ?>
+                        · por <strong class="text-body"><?= e(\App\Services\MesaService::CANALES[$t['canal']] ?? $t['canal']) ?></strong>
+                    <?php endif; ?>
+                    <?php if (!empty($t['reporta_nombre'])): ?>
+                        · reportó <strong class="text-body"><?= e($t['reporta_nombre']) ?></strong><?= !empty($t['reporta_ext']) ? ' (ext. ' . e($t['reporta_ext']) . ')' : '' ?>
+                    <?php endif; ?>
                 </div>
                 <div class="ticket-description"><?= texto_multilinea($t['descripcion']) ?></div>
                 <?= partial('adjuntos', ['adjuntos' => array_values(array_filter($adjuntos ?? [], static fn (array $x): bool => $x['comentario_id'] === null))]) ?>

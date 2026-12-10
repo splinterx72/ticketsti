@@ -84,7 +84,7 @@ final class InstalacionController extends Controller
         $this->instalacion($id);
         try {
             (new UbicacionFisicaService(Database::getInstance()))
-                ->guardarInstalacion($id, $this->input('nombre'), $this->input('activo') === '1', $this->input('ciudad'));
+                ->guardarInstalacion($id, $this->input('nombre'), $this->input('activo') === '1', $this->input('ciudad'), $this->input('clave'));
             Session::flash('success', 'Instalación actualizada.');
         } catch (ValidationException $e) {
             $this->flashErrors($e);
