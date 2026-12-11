@@ -28,7 +28,7 @@ final class DiagnosticoService
         'openssl'   => 'Correo por SMTP seguro',
     ];
 
-    public const CARPETAS = ['storage', 'storage/logs', 'storage/sessions', 'storage/uploads', 'storage/tareas', 'storage/tickets', 'storage/avisos', 'storage/keys', 'storage/formatos'];
+    public const CARPETAS = ['storage', 'storage/logs', 'storage/sessions', 'storage/uploads', 'storage/tareas', 'storage/tickets', 'storage/avisos', 'storage/keys', 'storage/formatos', 'storage/correo'];
 
     public function __construct(private readonly PDO $pdo, private readonly string $raiz)
     {

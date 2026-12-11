@@ -31,8 +31,12 @@ final class Notifier
 
     private static bool $registered = false;
 
+    /** Instalación del aviso en curso: decide qué logo lleva el correo (null = el general). */
+    private static ?int $instalacion = null;
+
     public static function ticketCreado(int $ticketId): void
     {
+        self::$instalacion = null;
         $t = self::ticket($ticketId);
         if ($t === null) {
             return;
@@ -89,6 +93,7 @@ final class Notifier
 
     public static function comentario(int $ticketId, int $autorId, string $mensaje, bool $interna): void
     {
+        self::$instalacion = null;
         if ($interna) {
             return;
         }
@@ -163,6 +168,7 @@ final class Notifier
 
     public static function ticketActualizado(int $ticketId, int $actorId, bool $cambioEstado, bool $cambioAgente): void
     {
+        self::$instalacion = null;
         $t = self::ticket($ticketId);
         if ($t === null) {
             return;
@@ -199,6 +205,7 @@ final class Notifier
     /** Aviso a los supervisores de la instalación habitual de un trabajador recién verificado. */
     public static function usuarioRegistrado(int $usuarioId): void
     {
+        self::$instalacion = null;
         $pdo = Database::getInstance();
         $stmt = $pdo->prepare(
             'SELECT u.ficha, u.nombre, u.email, u.telefono_ext, u.jefe_nombre, u.habitual_ubicacion_fisica_id,
@@ -247,6 +254,7 @@ final class Notifier
      */
     public static function escalamientoSla(array $t, string $tipo, array $destinos): void
     {
+        self::$instalacion = isset($t['instalacion_id']) && $t['instalacion_id'] !== null ? (int) $t['instalacion_id'] : null;
         $que = $tipo === 'respuesta' ? 'sin primera atención' : 'sin resolver';
         $datos = [
             'Folio'       => (string) $t['folio'],
@@ -270,6 +278,7 @@ final class Notifier
 
     public static function adminLocal(array $u, int $dias, string $vence, array $responsables): void
     {
+        self::$instalacion = null;
         $cuando = match (true) {
             $dias < 0  => 'venció hace ' . abs($dias) . ' día' . (abs($dias) === 1 ? '' : 's'),
             $dias === 0 => 'vence HOY',
@@ -313,6 +322,7 @@ final class Notifier
     /** @param list<int>|null $soloAgentes al modificar la tarea: solo a los agentes agregados */
     public static function tareaAsignada(int $tareaId, ?array $soloAgentes = null): void
     {
+        self::$instalacion = null;
         $t = (new \App\Services\TareaService(Database::getInstance()))->detalle($tareaId);
         if ($t === null) {
             return;
@@ -342,6 +352,7 @@ final class Notifier
 
     public static function tareaEntregada(int $asignacionId): void
     {
+        self::$instalacion = null;
         $a = self::asignacionTarea($asignacionId);
         if ($a === null) {
             return;
@@ -359,6 +370,7 @@ final class Notifier
 
     public static function tareaRevisada(int $asignacionId): void
     {
+        self::$instalacion = null;
         $a = self::asignacionTarea($asignacionId);
         if ($a === null) {
             return;
@@ -378,6 +390,7 @@ final class Notifier
     /** @param array<string, mixed> $row fila de TareaService::vencenManana() */
     public static function tareaPorVencer(array $row): void
     {
+        self::$instalacion = null;
         self::queue(
             (string) $row['email'],
             "[{$row['folio']}] La tarea vence mañana: {$row['titulo']}",
@@ -393,6 +406,7 @@ final class Notifier
     /** El agente llegó al 100 % de su meta: avisa al supervisor que está lista para cierre. */
     public static function tareaCompleta(int $asignacionId): void
     {
+        self::$instalacion = null;
         $a = self::asignacionTarea($asignacionId);
         if ($a === null) {
             return;
@@ -426,11 +440,12 @@ final class Notifier
     /** Enlace de verificación de correo (envío inmediato: el usuario lo espera). */
     public static function enlaceVerificacion(string $email, string $nombre, string $token): ?string
     {
+        self::$instalacion = null;
         $mailer = self::mailer();
         if (!$mailer->enabled()) {
             return 'El envío de correos está desactivado; pide a Soporte TI que active tu cuenta.';
         }
-        [$text, $html] = self::render(
+        [$text, $html, $inline] = self::render(
             'Confirma tu correo',
             "Hola {$nombre}, abre el siguiente enlace para confirmar tu correo y activar tu cuenta. Vence en 24 horas y solo funciona una vez.",
             ['Correo' => $email],
@@ -438,7 +453,7 @@ final class Notifier
             'Confirmar mi correo'
         );
         try {
-            $mailer->send($email, 'Confirma tu correo — Mesa de Ayuda TI', $text, $html);
+            $mailer->send($email, 'Confirma tu correo — Mesa de Ayuda TI', $text, $html, $inline);
             return null;
         } catch (Throwable $e) {
             error_log('[Correo] Verificación a ' . $email . ': ' . $e->getMessage());
@@ -451,11 +466,12 @@ final class Notifier
      */
     public static function sendTest(string $to): ?string
     {
+        self::$instalacion = null;
         $mailer = self::mailer();
         if (!$mailer->enabled()) {
             return 'El envío de correos está desactivado (mail.driver = off en config/config.php).';
         }
-        [$text, $html] = self::render(
+        [$text, $html, $inline] = self::render(
             'Correo de prueba',
             'Si recibiste este mensaje, los avisos por correo de la Mesa de Ayuda TI funcionan correctamente.',
             ['Método' => $mailer->driver(), 'Enviado' => date('d-m-Y H:i')],
@@ -463,7 +479,7 @@ final class Notifier
             'Abrir Mesa de Ayuda'
         );
         try {
-            $mailer->send($to, 'Prueba de correo — Mesa de Ayuda TI', $text, $html);
+            $mailer->send($to, 'Prueba de correo — Mesa de Ayuda TI', $text, $html, $inline);
             return null;
         } catch (Throwable $e) {
             return $e->getMessage();
@@ -480,8 +496,8 @@ final class Notifier
         if (Mailer::cleanAddress($to) === '' || !self::mailer()->enabled()) {
             return;
         }
-        [$text, $html] = self::render($title, $intro, $datos, $url, $cta);
-        self::$queue[] = ['to' => $to, 'subject' => $subject, 'text' => $text, 'html' => $html];
+        [$text, $html, $inline] = self::render($title, $intro, $datos, $url, $cta);
+        self::$queue[] = ['to' => $to, 'subject' => $subject, 'text' => $text, 'html' => $html, 'inline' => $inline];
 
         if (!self::$registered) {
             self::$registered = true;
@@ -515,7 +531,7 @@ final class Notifier
             }
             $sent[$key] = true;
             try {
-                $mailer->send($msg['to'], $msg['subject'], $msg['text'], $msg['html']);
+                $mailer->send($msg['to'], $msg['subject'], $msg['text'], $msg['html'], $msg['inline'] ?? []);
             } catch (Throwable $e) {
                 error_log('[Correo] No se envió "' . $msg['subject'] . '" a ' . $msg['to'] . ': ' . $e->getMessage());
             }
@@ -524,15 +540,12 @@ final class Notifier
     }
 
     /**
-     * @param array<string, string> $datos
-     * @return array{0: string, 1: string}
-     */
-    /**
      * Formato con firmas: avisa a quien le toca firmar (usuario → su jefe
      * inmediato → el agente del ticket o los agentes de la instalación).
      */
     public static function formatoTurno(int $formatoId): void
     {
+        self::$instalacion = null;
         $pdo = Database::getInstance();
         $svc = new \App\Services\FormatoService($pdo);
         $f = $svc->find($formatoId);
@@ -590,6 +603,13 @@ final class Notifier
     /** Correo escrito por TI (plantillas): asunto y cuerpo tal cual, con enlace al ticket o al sistema. */
     public static function libre(string $to, string $asunto, string $cuerpo, ?int $ticketId = null): void
     {
+        self::$instalacion = null;
+        if ($ticketId !== null) {
+            $st = Database::getInstance()->prepare('SELECT instalacion_id FROM tickets WHERE id = ?');
+            $st->execute([$ticketId]);
+            $inst = $st->fetchColumn();
+            self::$instalacion = $inst !== false && $inst !== null ? (int) $inst : null;
+        }
         self::queue(
             $to,
             $asunto,
@@ -601,6 +621,10 @@ final class Notifier
         );
     }
 
+    /**
+     * @param array<string, string> $datos
+     * @return array{0: string, 1: string, 2: list<array{cid: string, path: string, mime: string}>}
+     */
     private static function render(string $title, string $intro, array $datos, string $url, string $cta): array
     {
         $app = (string) config('app.name', 'Mesa de Ayuda TI');
@@ -617,9 +641,12 @@ final class Notifier
             $rows .= '<tr><td style="padding:6px 12px 6px 0;color:#6c757d;vertical-align:top;white-space:nowrap">' . $h($k)
                 . '</td><td style="padding:6px 0;color:#212529">' . nl2br($h($v)) . '</td></tr>';
         }
+        $logo = self::logo();
+        $inline = $logo !== null ? [['cid' => LogoCorreo::CID, 'path' => $logo, 'mime' => 'image/png']] : [];
         $html = '<!doctype html><html lang="es"><body style="margin:0;background:#f4f6f9;font-family:Segoe UI,Arial,sans-serif">'
             . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f9;padding:24px 12px"><tr><td align="center">'
             . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:10px;overflow:hidden">'
+            . ($logo !== null ? '<tr><td align="center" style="padding:18px 24px 10px;background:#ffffff"><img src="cid:' . LogoCorreo::CID . '" alt="' . $h($app) . '" width="200" style="display:block;width:200px;max-width:200px;height:auto;border:0"></td></tr>' : '')
             . '<tr><td style="background:#0d6efd;color:#ffffff;padding:16px 24px;font-size:16px;font-weight:600">' . $h($app) . '</td></tr>'
             . '<tr><td style="padding:24px">'
             . '<h1 style="margin:0 0 12px;font-size:20px;color:#212529">' . $h($title) . '</h1>'
@@ -630,7 +657,17 @@ final class Notifier
             . '<tr><td style="padding:12px 24px;background:#f8f9fa;color:#6c757d;font-size:12px">Aviso automático; no respondas a este correo.</td></tr>'
             . '</table></td></tr></table></body></html>';
 
-        return [$text, $html];
+        return [$text, $html, $inline];
+    }
+
+    /** Logo que aplica al aviso en curso (instalación o general); un fallo nunca impide el correo. */
+    private static function logo(): ?string
+    {
+        try {
+            return (new LogoCorreo())->para(self::$instalacion);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /** @return array<string, mixed>|null */
@@ -646,6 +683,7 @@ final class Notifier
             $agente = $stmt->fetchColumn();
             $t['agente_email'] = $agente !== false ? $agente : null;
             // El trabajador pidió no recibir correos: se conserva para mostrarlo a TI, pero no se le envía nada.
+            self::$instalacion = $t['instalacion_id'] !== null ? (int) $t['instalacion_id'] : null;
             $t['solicitante_email_mostrar'] = $t['solicitante_email'] ?? null;
             if ((int) ($t['solicitante_recibe'] ?? 1) === 0) {
                 $t['solicitante_email'] = null;
@@ -886,11 +924,11 @@ final class Notifier
     /**
      * Mensajes encolados aún no enviados (se envían al terminar la petición).
      *
-     * @return list<array{to: string, subject: string, text: string}>
+     * @return list<array{to: string, subject: string, text: string, html: string, inline: list<array{cid: string, path: string, mime: string}>}>
      */
     public static function cola(): array
     {
-        return array_map(static fn (array $m): array => ['to' => $m['to'], 'subject' => $m['subject'], 'text' => $m['text']], self::$queue);
+        return array_map(static fn (array $m): array => ['to' => $m['to'], 'subject' => $m['subject'], 'text' => $m['text'], 'html' => $m['html'], 'inline' => $m['inline'] ?? []], self::$queue);
     }
 
     /** Descarta la cola sin enviar (uso en pruebas y tras un rollback). */

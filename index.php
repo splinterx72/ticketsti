@@ -32,6 +32,7 @@ use App\Controllers\FormatoController;
 use App\Controllers\FormatoAdminController;
 use App\Controllers\DiagnosticoController;
 use App\Controllers\TicketBorradoController;
+use App\Controllers\VersionController;
 use App\Controllers\GecaController;
 use App\Controllers\InstallController;
 use App\Controllers\InstalacionController;
@@ -262,7 +263,11 @@ if (!$installMode) {
     $router->post('/ti/plantillas/{id}/eliminar', [PlantillaController::class, 'destroy']);
     $router->get('/ti/correo', [CorreoController::class, 'index']);
     $router->post('/ti/correo', [CorreoController::class, 'save']);
+    $router->get('/ti/correo/logo', [CorreoController::class, 'verLogo']);
+    $router->post('/ti/correo/logo', [CorreoController::class, 'logo']);
+    $router->post('/ti/correo/logo/borrar', [CorreoController::class, 'quitarLogo']);
     $router->get('/ti/diagnostico', [DiagnosticoController::class, 'index']);
+    $router->get('/ti/versiones', [VersionController::class, 'index']);
     $router->get('/ti/formatos', [FormatoAdminController::class, 'index']);
     $router->post('/ti/formatos/anio', [FormatoAdminController::class, 'nuevoAnio']);
     $router->get('/ti/formatos/{id}/editar', [FormatoAdminController::class, 'edit']);
@@ -375,6 +380,11 @@ try {
             (new \App\Services\SlaService(Database::getInstance()))->escalarSiPendiente();
         } catch (Throwable $e) {
             error_log('[Recordatorios] ' . $e->getMessage());
+        }
+        try {
+            (new \App\Services\VersionService(Database::getInstance()))->registrarSiCambio();
+        } catch (Throwable $e) {
+            error_log('[Versiones] ' . $e->getMessage());
         }
     }
 } catch (HttpException $e) {

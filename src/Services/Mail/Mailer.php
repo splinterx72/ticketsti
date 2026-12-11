@@ -34,9 +34,10 @@ final class Mailer
     }
 
     /**
+     * @param list<array{cid: string, path: string, mime: string}> $inline imágenes incrustadas (cid:) en el HTML
      * @throws RuntimeException si el envío falla
      */
-    public function send(string $to, string $subject, string $text, string $html): void
+    public function send(string $to, string $subject, string $text, string $html, array $inline = []): void
     {
         if (!$this->enabled()) {
             return;
@@ -76,6 +77,32 @@ final class Mailer
             . "Content-Transfer-Encoding: base64\r\n\r\n"
             . chunk_split(base64_encode($html), 76, "\r\n")
             . "--{$boundary}--\r\n";
+
+        // Con imágenes incrustadas (logo): multipart/related { alternative, imágenes }.
+        $partes = [];
+        foreach ($inline as $img) {
+            $datos = is_file($img['path']) ? (string) file_get_contents($img['path']) : '';
+            if ($datos !== '') {
+                $partes[] = $img + ['datos' => $datos];
+            }
+        }
+        if ($partes !== []) {
+            $rel = 'r' . bin2hex(random_bytes(12));
+            $headers['Content-Type'] = "multipart/related; type=\"multipart/alternative\"; boundary=\"{$rel}\"";
+            $cuerpo = "--{$rel}\r\n"
+                . "Content-Type: multipart/alternative; boundary=\"{$boundary}\"\r\n\r\n"
+                . $body;
+            foreach ($partes as $img) {
+                $nombre = self::cleanHeader($img['cid']) . (str_contains($img['mime'], 'png') ? '.png' : '.jpg');
+                $cuerpo .= "--{$rel}\r\n"
+                    . 'Content-Type: ' . self::cleanHeader($img['mime']) . "; name=\"{$nombre}\"\r\n"
+                    . "Content-Transfer-Encoding: base64\r\n"
+                    . 'Content-ID: <' . self::cleanHeader($img['cid']) . ">\r\n"
+                    . "Content-Disposition: inline; filename=\"{$nombre}\"\r\n\r\n"
+                    . chunk_split(base64_encode($img['datos']), 76, "\r\n");
+            }
+            $body = $cuerpo . "--{$rel}--\r\n";
+        }
 
         $encodedSubject = mb_encode_mimeheader($subject, 'UTF-8', 'B', "\r\n");
 

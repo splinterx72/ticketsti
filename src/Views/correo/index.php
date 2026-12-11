@@ -54,3 +54,45 @@
         </div>
     </div>
 </div>
+
+<div class="card border-0 shadow-sm mt-4" id="logos">
+    <div class="card-header bg-white fw-semibold"><i class="bi bi-image me-1"></i>Logo de los correos</div>
+    <div class="card-body small text-body-secondary pb-2">
+        Va arriba de cada correo, incrustado (Outlook lo muestra sin descargar imágenes). Los correos de un ticket usan el logo de su instalación; si no tiene, el general.
+        Sube PNG o JPG (máx. 5 MB): se recorta el margen blanco y se reduce solo.
+    </div>
+    <ul class="list-group list-group-flush">
+        <?php foreach (array_merge([['id' => null, 'nombre' => 'General (todas las instalaciones y avisos sin ticket)', 'zona' => null]], $instalaciones) as $i):
+            $iid = $i['id'] !== null ? (int) $i['id'] : null;
+            $tiene = $logos->tiene($iid);
+            $qs = $iid !== null ? '?inst=' . $iid : ''; ?>
+            <li class="list-group-item">
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <div class="border rounded d-flex align-items-center justify-content-center bg-white" style="width:84px;height:84px">
+                        <?php if ($tiene): ?>
+                            <img src="<?= e(url('/ti/correo/logo') . $qs . '&v=' . (int) @filemtime((string) $logos->ruta($iid))) ?>" alt="Logo" style="max-width:78px;max-height:78px">
+                        <?php else: ?>
+                            <span class="small text-body-secondary text-center"><?= $iid !== null && $logos->tiene(null) ? 'Usa el general' : 'Sin logo' ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <div class="flex-grow-1">
+                        <div class="fw-semibold"><?= e($i['nombre']) ?></div>
+                        <form method="post" action="<?= e(url('/ti/correo/logo')) ?>" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 mt-1">
+                            <?= csrf_field() ?>
+                            <?php if ($iid !== null): ?><input type="hidden" name="inst" value="<?= $iid ?>"><?php endif; ?>
+                            <input type="file" class="form-control form-control-sm w-auto" name="logo" accept="image/png,image/jpeg,image/gif,image/webp" required aria-label="Logo">
+                            <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-upload me-1"></i><?= $tiene ? 'Cambiar' : 'Subir' ?></button>
+                        </form>
+                    </div>
+                    <?php if ($tiene): ?>
+                        <form method="post" action="<?= e(url('/ti/correo/logo/borrar')) ?>" class="m-0" data-confirm="¿Quitar este logo?">
+                            <?= csrf_field() ?>
+                            <?php if ($iid !== null): ?><input type="hidden" name="inst" value="<?= $iid ?>"><?php endif; ?>
+                            <button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-trash3 me-1"></i>Quitar</button>
+                        </form>
+                    <?php endif; ?>
+                </div>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+</div>

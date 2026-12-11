@@ -11,6 +11,7 @@
 /storage/tickets/*
 /storage/resguardo/*
 /storage/keys/*
+/storage/correo/*
 !/storage/**/.gitignore
 
 # Sistema / editores
@@ -22,3 +23,4 @@ Thumbs.db
 # Instalador
 /storage/install.key
 /storage/installed.lock
+/storage/version-registrada.txt

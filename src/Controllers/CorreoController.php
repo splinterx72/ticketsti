@@ -9,6 +9,7 @@ use App\Core\Auth;
 use App\Core\Session;
 use App\Core\ValidationException;
 use App\Services\Mail\CorreoAjustes;
+use App\Services\Mail\LogoCorreo;
 
 /**
  * Gestión › Correo y Remedy (solo Admin TI): correo de la mesa institucional,
@@ -26,6 +27,7 @@ final class CorreoController extends Controller
             'remedy'        => $ajustes->remedy(),
             'copias'        => $ajustes->copias(),
             'driver'        => (string) config('mail.driver', 'off'),
+            'logos'         => new LogoCorreo(),
             'instalaciones' => $pdo->query(
                 'SELECT i.id, i.nombre, i.remedy_activo, z.nombre AS zona FROM instalaciones i LEFT JOIN zonas z ON z.id = i.zona_id WHERE i.activo = 1 ORDER BY z.nombre, i.nombre'
             )->fetchAll(),
@@ -45,5 +47,64 @@ final class CorreoController extends Controller
             }
         }
         redirect('/ti/correo');
+    }
+
+    /** Instalación del formulario (vacío = logo general); debe existir. */
+    private function instDelLogo(): ?int
+    {
+        $v = $this->input('inst') !== '' ? $this->input('inst') : (string) ($_GET['inst'] ?? '');
+        if ($v === '' || (int) $v <= 0) {
+            return null;
+        }
+        $st = Database::getInstance()->prepare('SELECT id FROM instalaciones WHERE id = ?');
+        $st->execute([(int) $v]);
+        $id = $st->fetchColumn();
+        if ($id === false) {
+            throw new \App\Core\HttpException(404, 'La instalación no existe.');
+        }
+        return (int) $id;
+    }
+
+    /** POST /ti/correo/logo */
+    public function logo(): void
+    {
+        $this->requireRole(['admin_ti']);
+        $this->verifyCsrf();
+        $inst = $this->instDelLogo();
+        try {
+            (new LogoCorreo())->guardar(is_array($_FILES['logo'] ?? null) ? $_FILES['logo'] : [], $inst);
+            Session::flash('success', 'Logo guardado. Los próximos correos ya lo llevan.');
+        } catch (ValidationException $e) {
+            foreach ($e->errors() as $error) {
+                Session::flash('danger', $error);
+            }
+        }
+        redirect('/ti/correo#logos');
+    }
+
+    /** POST /ti/correo/logo/borrar */
+    public function quitarLogo(): void
+    {
+        $this->requireRole(['admin_ti']);
+        $this->verifyCsrf();
+        (new LogoCorreo())->borrar($this->instDelLogo());
+        Session::flash('success', 'Logo quitado.');
+        redirect('/ti/correo#logos');
+    }
+
+    /** GET /ti/correo/logo?inst=: vista previa. */
+    public function verLogo(): void
+    {
+        $this->requireRole(['admin_ti']);
+        $ruta = (new LogoCorreo())->ruta($this->instDelLogo());
+        if ($ruta === null) {
+            throw new \App\Core\HttpException(404, 'No hay logo.');
+        }
+        header('Content-Type: image/png');
+        header('Content-Length: ' . (string) filesize($ruta));
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, max-age=86400');
+        readfile($ruta);
+        exit;
     }
 }

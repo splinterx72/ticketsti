@@ -90,6 +90,7 @@ $tipoCuenta = (string) ($authUser['tipo_cuenta'] ?? 'geca');
                             $gestion[] = ['/ti/modulos', 'bi-toggles', 'Módulos'];
                             $gestion[] = ['/ti/formatos', 'bi-file-earmark-text', 'Formatos'];
                             $gestion[] = ['/ti/diagnostico', 'bi-heart-pulse', 'Diagnóstico'];
+                            $gestion[] = ['/ti/versiones', 'bi-box-seam', 'Versiones'];
                             $gestion[] = ['/ti/tickets/borrar', 'bi-trash3', 'Borrar tickets'];
                             $gestion[] = ['/ti/correo', 'bi-envelope-at', 'Correo y Remedy'];
                             $gestion[] = ['/ti/zonas', 'bi-map', 'Zonas'];
