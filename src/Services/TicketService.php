@@ -601,21 +601,35 @@ final class TicketService
         if ($depto === null) {
             $errors[] = 'Departamento inválido.';
         }
+        // Pasar el ticket a otra instalación (activa).
+        $instActual = $ticket['instalacion_id'] !== null ? (int) $ticket['instalacion_id'] : null;
+        $instTicket = $instActual;
+        $instNombre = null;
+        if (isset($in['instalacion_id']) && (string) $in['instalacion_id'] !== '' && (int) $in['instalacion_id'] !== (int) $instActual) {
+            $st = $this->pdo->prepare('SELECT nombre FROM instalaciones WHERE id = ? AND activo = 1');
+            $st->execute([(int) $in['instalacion_id']]);
+            $instNombre = $st->fetchColumn();
+            if ($instNombre === false) {
+                $errors[] = 'La instalación elegida no existe o está inactiva.';
+                $instNombre = null;
+            } else {
+                $instTicket = (int) $in['instalacion_id'];
+            }
+        }
         $agenteId = (int) ($in['agente_asignado_id'] ?? 0);
         $agenteNuevo = null;
         if ($agenteId > 0) {
-            // Solo al personal de TI de la instalación del ticket o a uno mismo.
-            $instTicket = $ticket['instalacion_id'] !== null ? (int) $ticket['instalacion_id'] : null;
+            // Solo a agentes o supervisores de la instalación del ticket o a uno mismo.
             foreach ((new Alcance($this->pdo))->asignables($instTicket, $agente) as $a) {
                 if ($a['id'] === $agenteId) {
                     $agenteNuevo = $a;
                 }
             }
-            if ($agenteNuevo === null && $agenteId === (int) ($ticket['agente_asignado_id'] ?? 0)) {
+            if ($agenteNuevo === null && $instTicket === $instActual && $agenteId === (int) ($ticket['agente_asignado_id'] ?? 0)) {
                 $agenteNuevo = ['id' => $agenteId, 'nombre' => (string) ($ticket['agente_nombre'] ?? '')];
             }
             if ($agenteNuevo === null) {
-                $errors[] = 'Solo puedes asignar el ticket a personal de TI de su instalación o a ti.';
+                $errors[] = 'Solo puedes asignar el ticket a un agente o supervisor de su instalación o a ti.';
             }
         }
         // Categoría: TI la corrige si quien levantó el ticket eligió otra.
@@ -641,7 +655,7 @@ final class TicketService
             $bloqueo = (new FormatoService($this->pdo))->bloqueoCierre((int) $ticket['id']);
             if ($bloqueo !== null) {
                 $errors[] = $bloqueo;
-            } elseif ($remedy === '' && (new Mail\CorreoAjustes($this->pdo))->exigeFolioRemedy($ticket['instalacion_id'] !== null ? (int) $ticket['instalacion_id'] : null)) {
+            } elseif ($remedy === '' && (new Mail\CorreoAjustes($this->pdo))->exigeFolioRemedy($instTicket)) {
                 $errors[] = 'Captura el folio de Remedy antes de cerrar el ticket (esta instalación envía sus tickets a Remedy).';
             }
         }
@@ -665,6 +679,9 @@ final class TicketService
         if ($categoriaNueva !== null) {
             $cambios[] = 'categoría: ' . ($ticket['categoria_nombre'] ?? 'sin categoría') . ' → ' . $categoriaNueva['nombre'];
         }
+        if ($instNombre !== null) {
+            $cambios[] = 'instalación: ' . ($ticket['instalacion_nombre'] ?? 'sin instalación') . ' → ' . $instNombre;
+        }
         if ($agenteId !== (int) ($ticket['agente_asignado_id'] ?? 0)) {
             $cambios[] = 'asignado: ' . ($ticket['agente_nombre'] ?? 'nadie') . ' → ' . ($agenteNuevo['nombre'] ?? 'nadie');
         }
@@ -682,6 +699,12 @@ final class TicketService
                   WHERE id = ?'
             );
             $stmt->execute([$estadoId, $prioridad, $deptoId, $agenteId > 0 ? $agenteId : null, $remedy !== '' ? $remedy : null, $estado['es_cierre'], (int) $ticket['id']]);
+            if ($instNombre !== null) {
+                // La ubicación física era de la instalación anterior; la referencia se conserva.
+                $this->pdo->prepare(
+                    'UPDATE tickets SET instalacion_id = ?, reportada_ubicacion_fisica_id = NULL, reportada_nivel_id = NULL, reportada_ala = NULL WHERE id = ?'
+                )->execute([$instTicket, (int) $ticket['id']]);
+            }
             if ($categoriaNueva !== null) {
                 $this->pdo->prepare('UPDATE tickets SET categoria_id = ? WHERE id = ?')->execute([$categoriaNueva['id'], (int) $ticket['id']]);
             }

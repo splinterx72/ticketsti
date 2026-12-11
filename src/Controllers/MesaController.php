@@ -66,7 +66,7 @@ final class MesaController extends Controller
             'equipos'       => $equipos,
             'catalogo'      => $fisicas->catalogo(),
             'categorias'    => (new CategoriaService($pdo))->todas(true),
-            'asignables'    => $this->asignablesPorInstalacion($destinos, $user),
+            'asignables'    => $this->asignablesPorInstalacion($destinos),
             'contacto'      => $trabajador ? (new TicketService($pdo))->contactoDe((int) $trabajador['id']) : ['email' => '', 'telefono_ext' => '', 'registrado' => false, 'recibe' => true],
             'levantados'    => $mesa->levantadosPor((int) $user['id']),
             'exigeRemedy'   => $sel > 0 && (new CorreoAjustes($pdo))->exigeFolioRemedy($sel),
@@ -74,28 +74,20 @@ final class MesaController extends Controller
         ]);
     }
 
-    /** POST /mesa: levanta el ticket a nombre del trabajador. */
     /**
-     * Personal de TI al que se puede asignar, con las instalaciones donde vale
-     * ("*" = cualquiera, Admin TI).
+     * Agentes y supervisores a los que se puede asignar, con las instalaciones
+     * donde atienden (sin cuentas de prueba).
      *
      * @param list<array{id: int}> $destinos
-     * @param array<string, mixed> $user
      * @return list<array{id: int, nombre: string, insts: string}>
      */
-    private function asignablesPorInstalacion(array $destinos, array $user): array
+    private function asignablesPorInstalacion(array $destinos): array
     {
         $alcance = new Alcance(Database::getInstance());
         $out = [];
-        if ($alcance->veTodo($user)) {
-            foreach ($alcance->asignables(null, $user) as $a) {
-                $out[$a['id']] = $a + ['insts' => '*'];
-            }
-            return array_values($out);
-        }
         $por = [];
         foreach ($destinos as $d) {
-            foreach ($alcance->miembrosDe($d['id']) as $m) {
+            foreach ($alcance->asignablesEn($d['id']) as $m) {
                 $out[$m['id']] = $m;
                 $por[$m['id']][] = $d['id'];
             }
@@ -108,6 +100,7 @@ final class MesaController extends Controller
         return $lista;
     }
 
+    /** POST /mesa: levanta el ticket a nombre del trabajador. */
     public function store(): void
     {
         $this->requireRole(Roles::TI);

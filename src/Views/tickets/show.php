@@ -190,12 +190,32 @@ $monitor = match ($t['componente_afectado']) {
                             <?php endforeach; ?>
                         </select>
                     </div>
+                    <?php if (($instGestion ?? []) !== []): ?>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="instalacion_gestion">Instalación</label>
+                            <select class="form-select form-select-sm" id="instalacion_gestion" name="instalacion_id">
+                                <?php if ((int) $instElegida === 0): ?><option value="">— Sin instalación —</option><?php endif; ?>
+                                <?php foreach ([true => 'Mis instalaciones', false => 'Otras instalaciones'] as $mia => $grupo):
+                                    $deGrupo = array_filter($instGestion, static fn (array $i): bool => $i['mia'] === (bool) $mia);
+                                    if ($deGrupo === []) { continue; } ?>
+                                    <optgroup label="<?= e($grupo) ?>">
+                                        <?php foreach ($deGrupo as $i): ?>
+                                            <option value="<?= (int) $i['id'] ?>" <?= $i['id'] === (int) $instElegida ? 'selected' : '' ?>><?= e($i['nombre']) ?></option>
+                                        <?php endforeach; ?>
+                                    </optgroup>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php if ($t['instalacion_id'] !== null): ?>
+                                <div class="form-text">Para pasarlo a otra instalación, elígela y asigna a alguien de ahí.</div>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
                     <div class="mb-2">
                         <label class="form-label small fw-semibold" for="agente_asignado_id">Asignado a</label>
-                        <select class="form-select form-select-sm" id="agente_asignado_id" name="agente_asignado_id">
+                        <select class="form-select form-select-sm" id="agente_asignado_id" name="agente_asignado_id" data-filtra-inst="instalacion_gestion" data-filtra-vacio="0">
                             <option value="0">— Sin asignar —</option>
                             <?php foreach ($agentes as $a): ?>
-                                <option value="<?= e($a['id']) ?>" <?= $a['id'] === (int) ($t['agente_asignado_id'] ?? 0) ? 'selected' : '' ?>><?= e($a['nombre']) ?></option>
+                                <option value="<?= e($a['id']) ?>" data-inst="<?= e($a['insts']) ?>" <?= $a['id'] === (int) ($t['agente_asignado_id'] ?? 0) ? 'selected' : '' ?>><?= e($a['id'] === (int) $authUser['id'] ? $a['nombre'] . ' (yo)' : $a['nombre']) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>

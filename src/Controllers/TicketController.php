@@ -268,21 +268,48 @@ final class TicketController extends Controller
     }
 
     /**
-     * Personal al que se puede asignar el ticket (su instalación o uno mismo),
-     * más quien lo tiene ahora si ya no está en esa lista.
+     * Panel de gestión: instalaciones activas (las del usuario primero) y, por
+     * cada una, sus agentes y supervisores (sin cuentas de prueba). Uno mismo
+     * vale en todas; quien lo tiene ahora, en la instalación actual del ticket.
      *
      * @param array<string, mixed> $ticket
-     * @return list<array{id: int, nombre: string}>
+     * @return array{0: list<array{id: int, nombre: string, mia: bool}>, 1: list<array{id: int, nombre: string, insts: string}>, 2: int}
      */
     private static function asignablesDe(array $ticket): array
     {
-        $lista = (new \App\Services\Alcance(Database::getInstance()))
-            ->asignables($ticket['instalacion_id'] !== null ? (int) $ticket['instalacion_id'] : null, Auth::user());
-        $actual = (int) ($ticket['agente_asignado_id'] ?? 0);
-        if ($actual > 0 && !in_array($actual, array_column($lista, 'id'), true)) {
-            $lista[] = ['id' => $actual, 'nombre' => (string) ($ticket['agente_nombre'] ?? 'Asignado actual')];
+        $pdo = Database::getInstance();
+        $user = Auth::user();
+        $alcance = new \App\Services\Alcance($pdo);
+        $insts = (new \App\Services\MesaService($pdo))->instalacionesMesa($user);
+        $actualInst = $ticket['instalacion_id'] !== null ? (int) $ticket['instalacion_id'] : 0;
+        // Por omisión: la instalación del ticket; si no tiene, la del usuario.
+        $elegida = $actualInst;
+        if ($elegida === 0) {
+            $mias = $alcance->instalacionesDe((int) $user['id']);
+            $elegida = $mias !== [] ? (int) $mias[0] : 0;
         }
-        return $lista;
+        $por = [];
+        $nombres = [];
+        foreach ($insts as $i) {
+            foreach ($alcance->asignablesEn($i['id']) as $m) {
+                $nombres[$m['id']] = $m['nombre'];
+                $por[$m['id']][] = (string) $i['id'];
+            }
+        }
+        $yo = (int) $user['id'];
+        $nombres[$yo] = (string) $user['nombre'];
+        $por[$yo] = ['*'];
+        $actual = (int) ($ticket['agente_asignado_id'] ?? 0);
+        if ($actual > 0 && !isset($nombres[$actual])) {
+            $nombres[$actual] = (string) ($ticket['agente_nombre'] ?? 'Asignado actual');
+            $por[$actual] = [(string) $actualInst];
+        }
+        $lista = [];
+        foreach ($nombres as $id => $n) {
+            $lista[] = ['id' => (int) $id, 'nombre' => $n, 'insts' => implode(' ', $por[$id])];
+        }
+        usort($lista, static fn (array $a, array $b): int => strcmp($a['nombre'], $b['nombre']));
+        return [$insts, $lista, $elegida];
     }
 
     public function show(int $id): void
@@ -298,8 +325,11 @@ final class TicketController extends Controller
             throw new HttpException(404, 'El ticket solicitado no existe.');
         }
 
+        [$instGestion, $agentes, $instElegida] = $esTi ? self::asignablesDe($ticket) : [[], [], 0];
         $this->view('tickets/show', [
             'title'        => $ticket['folio'],
+            'instGestion'  => $instGestion,
+            'instElegida'  => $instElegida,
             'ticket'       => $ticket,
             'comentarios'  => $service->comentarios($id, $esTi),
             'adjuntos'     => $service->archivosDe($id, $esTi),
@@ -310,7 +340,7 @@ final class TicketController extends Controller
             'sla'          => $esTi ? (new \App\Services\SlaService(Database::getInstance()))->estado($ticket) : null,
             'estados'      => $esTi ? Catalog::estados() : [],
             'departamentos' => $esTi ? Catalog::departamentos() : [],
-            'agentes'      => $esTi ? self::asignablesDe($ticket) : [],
+            'agentes'      => $agentes,
             'categorias'   => (new \App\Services\CategoriaService(Database::getInstance()))->todas(),
             'equiposTi'    => $service->equiposDelTicket($id),
             'formatos'     => modulo('formatos') ? (new \App\Services\FormatoService(Database::getInstance()))->deTicket($id) : [],

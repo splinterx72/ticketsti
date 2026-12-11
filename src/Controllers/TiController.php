@@ -216,7 +216,7 @@ final class TiController extends Controller
         }
 
         $input = [];
-        foreach (['estado_id', 'prioridad', 'departamento_id', 'agente_asignado_id', 'folio_remedy', 'categoria_id'] as $k) {
+        foreach (['estado_id', 'prioridad', 'departamento_id', 'agente_asignado_id', 'folio_remedy', 'categoria_id', 'instalacion_id'] as $k) {
             $input[$k] = $this->input($k);
         }
 
@@ -231,6 +231,11 @@ final class TiController extends Controller
                 );
             }
             Session::flash($n > 0 ? 'success' : 'info', $n > 0 ? 'Ticket actualizado.' : 'No hubo cambios.');
+            // Si lo pasó a una instalación que no ve, vuelve a la bandeja.
+            if ($n > 0 && !TicketController::acceso(Auth::user(), $service->find($id))[0]) {
+                Session::flash('info', "El ticket {$ticket['folio']} pasó a otra instalación.");
+                redirect('/ti/tickets');
+            }
         } catch (ValidationException $e) {
             foreach ($e->errors() as $error) {
                 Session::flash('danger', $error);

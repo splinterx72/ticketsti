@@ -218,24 +218,46 @@ final class Alcance
     }
 
     /**
-     * A quién puede asignar el actor un ticket de esa instalación: al personal
-     * de TI de la instalación o a sí mismo. Sin instalación: el personal de sus
-     * propias instalaciones. El Admin TI, a cualquiera de TI.
+     * Personal que atiende tickets en la instalación: agentes y supervisores
+     * vigentes, activos y sin cuentas de prueba (los coordinadores no).
+     *
+     * @return list<array{id: int, nombre: string}>
+     */
+    public function asignablesEn(int $instalacionId, ?string $fecha = null): array
+    {
+        $fecha ??= date('Y-m-d');
+        $key = 'a|' . $instalacionId . '|' . $fecha;
+        if (isset($this->cache[$key])) {
+            return $this->cache[$key];
+        }
+        $stmt = $this->pdo->prepare(
+            "SELECT u.id, u.nombre FROM usuarios u
+              WHERE u.activo = 1 AND u.registrado = 1 AND u.rol IN ('agente_ti', 'supervisor')
+                AND COALESCE(u.tipo_cuenta, 'geca') <> 'prueba' AND u.id IN (
+                    SELECT x.agente_id FROM agente_instalaciones x WHERE x.instalacion_id = :i AND " . self::VIGENTE . '
+                    UNION SELECT y.supervisor_id FROM supervisor_instalaciones y WHERE y.instalacion_id = :i2
+                          AND (y.desde IS NULL OR y.desde <= :f3) AND (y.hasta IS NULL OR y.hasta >= :f4))
+              ORDER BY u.nombre'
+        );
+        $stmt->execute(['i' => $instalacionId, 'f' => $fecha, 'f2' => $fecha, 'i2' => $instalacionId, 'f3' => $fecha, 'f4' => $fecha]);
+        return $this->cache[$key] = array_map(static fn (array $r): array => ['id' => (int) $r['id'], 'nombre' => (string) $r['nombre']], $stmt->fetchAll());
+    }
+
+    /**
+     * A quién puede asignar el actor un ticket de esa instalación: a los
+     * agentes y supervisores de la instalación (sin cuentas de prueba) o a sí
+     * mismo. Sin instalación: el personal de sus propias instalaciones.
      *
      * @param array<string, mixed> $actor
      * @return list<array{id: int, nombre: string}>
      */
     public function asignables(?int $instalacionId, array $actor): array
     {
-        if ($this->veTodo($actor)) {
-            $rows = $this->pdo->query('SELECT id, nombre FROM usuarios WHERE activo = 1 AND registrado = 1 AND rol IN (' . Roles::sqlIn(Roles::TI) . ') ORDER BY nombre')->fetchAll();
-            return array_map(static fn (array $a): array => ['id' => (int) $a['id'], 'nombre' => (string) $a['nombre']], $rows);
-        }
         $uid = (int) $actor['id'];
         $ids = $instalacionId !== null && $instalacionId > 0 ? [$instalacionId] : $this->instalacionesDe($uid);
         $lista = [];
         foreach ($ids as $i) {
-            foreach ($this->miembrosDe((int) $i) as $m) {
+            foreach ($this->asignablesEn((int) $i) as $m) {
                 $lista[$m['id']] = $m;
             }
         }

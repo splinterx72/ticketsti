@@ -66,7 +66,8 @@ final class AsignadorService
                     (SELECT MAX(x.id) FROM tickets x WHERE x.agente_asignado_id = u.id) AS ultimo
                FROM usuarios u
                LEFT JOIN agente_estado ae ON ae.usuario_id = u.id
-              WHERE u.activo = 1 AND u.registrado = 1 AND u.rol IN (" . Roles::sqlIn(Roles::TI) . ")
+              WHERE u.activo = 1 AND u.registrado = 1 AND u.rol IN ('agente_ti', 'supervisor')
+                AND COALESCE(u.tipo_cuenta, 'geca') <> 'prueba'
                 AND EXISTS (SELECT 1 FROM agente_instalaciones ai WHERE ai.agente_id = u.id AND ai.instalacion_id = :inst AND {$vigente})
                 AND (ae.estado IS NULL OR ae.estado NOT IN ('fuera', 'vacaciones') OR NOT {$estadoVigente})
                 AND (NOT EXISTS (SELECT 1 FROM agente_departamentos ad WHERE ad.agente_id = u.id)

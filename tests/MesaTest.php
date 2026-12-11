@@ -206,6 +206,49 @@ function test_asignar_solo_a_personal_de_la_instalacion_o_a_uno_mismo(): void
     assert_eq($nombres, $esperado, 'la lista de asignables de KM45');
 }
 
+function test_asignables_sin_pruebas_y_pasar_a_otra_instalacion(): void
+{
+    $pdo = test_pdo();
+    $km = instalacion('KM 45');
+    $torre = instalacion('Torre');
+    $a = usuario('AGP1', 'agente_ti');
+    $sup = usuario('SUP1', 'supervisor');
+    $prueba = usuario('AGP2', 'agente_ti');
+    $pdo->prepare("UPDATE usuarios SET tipo_cuenta = 'prueba' WHERE id = ?")->execute([$prueba['id']]);
+    $coord = usuario('COO1', 'coordinador');
+    $c = usuario('AGP3', 'agente_ti');
+    asignar_agente($a['id'], $km);
+    asignar_agente($prueba['id'], $km);
+    asignar_agente($coord['id'], $km);
+    asignar_supervisor($sup['id'], $km);
+    asignar_agente($c['id'], $torre);
+    $alcance = new \App\Services\Alcance($pdo);
+    $ids = array_column($alcance->asignablesEn($km), 'id');
+    sort($ids);
+    $esperado = [$a['id'], $sup['id']];
+    sort($esperado);
+    assert_eq($ids, $esperado, 'solo agentes y supervisores, sin cuentas de prueba ni coordinadores');
+    $ids = array_column($alcance->asignables($km, $prueba), 'id');
+    assert_true(in_array($prueba['id'], $ids, true), 'la cuenta de prueba sí se asigna a sí misma');
+
+    $svc = new TicketService($pdo);
+    $r = $svc->create($a, mesa_form(usuario('90001'), $km));
+    $t = $svc->find($r['id']);
+    $base = ['estado_id' => (string) $t['estado_id'], 'prioridad' => $t['prioridad'], 'departamento_id' => (string) $t['departamento_id']];
+    assert_throws(ValidationException::class, fn () => $svc->manage($t, $a, $base + ['agente_asignado_id' => (string) $prueba['id']]), 'a la de prueba no');
+    assert_throws(ValidationException::class, fn () => $svc->manage($t, $a, $base + ['agente_asignado_id' => (string) $c['id']]), 'a otro de Torre sin pasarlo no');
+    assert_throws(ValidationException::class, fn () => $svc->manage($t, $a, $base + ['instalacion_id' => '99999', 'agente_asignado_id' => '0']), 'instalación inexistente');
+    $n = $svc->manage($t, $a, $base + ['instalacion_id' => (string) $torre, 'agente_asignado_id' => (string) $c['id']]);
+    assert_eq($n, 2, 'instalación y asignado');
+    assert_eq((int) scalar('SELECT instalacion_id FROM tickets WHERE id = ?', [$r['id']]), $torre, 'pasó a Torre');
+    assert_eq((int) scalar('SELECT agente_asignado_id FROM tickets WHERE id = ?', [$r['id']]), $c['id'], 'asignado a Carlos');
+    assert_true(str_contains((string) scalar("SELECT mensaje FROM comentarios WHERE ticket_id = ? ORDER BY id DESC LIMIT 1", [$r['id']]), 'nstalación: KM 45 → Torre'), 'queda en la bitácora');
+    // Pasarlo sin asignar: queda en la fila de la otra instalación.
+    $t = $svc->find($r['id']);
+    assert_eq($svc->manage($t, $c, $base + ['instalacion_id' => (string) $km, 'agente_asignado_id' => '0']), 2, 'regresa a KM sin agente');
+    assert_eq(scalar('SELECT agente_asignado_id FROM tickets WHERE id = ?', [$r['id']]), null, 'sin agente');
+}
+
 function test_contacto_del_trabajador_correo_y_recibe_correos(): void
 {
     $pdo = test_pdo();

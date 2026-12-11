@@ -405,6 +405,7 @@
     document.querySelectorAll('select[data-filtra-inst]').forEach(function (sel) {
         var origen = document.getElementById(sel.getAttribute('data-filtra-inst'));
         if (!origen) { return; }
+        var vacio = sel.getAttribute('data-filtra-vacio') || 'fila';
         var filtrar = function () {
             var inst = origen.value;
             Array.prototype.forEach.call(sel.options, function (op) {
@@ -413,7 +414,7 @@
                 var vale = lista === '*' || (' ' + lista + ' ').indexOf(' ' + inst + ' ') !== -1;
                 op.hidden = !vale;
                 op.disabled = !vale;
-                if (!vale && op.selected) { sel.value = 'fila'; }
+                if (!vale && op.selected) { sel.value = vacio; }
             });
         };
         origen.addEventListener('change', filtrar);
