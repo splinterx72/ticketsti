@@ -35,10 +35,11 @@ final class TrabajadorService
      */
     public function ficha(int $usuarioId, array $viewer): ?array
     {
+        $alta = AltaTrabajadorService::disponible($this->pdo) ? 'alta_ti_en' : 'NULL AS alta_ti_en';
         $stmt = $this->pdo->prepare(
-            'SELECT id, ficha, nombre, jefe_ficha, jefe_nombre, email, telefono_ext, celular, rol, tipo_cuenta, registrado, activo,
-                    email_verificado_en, habitual_ubicacion_fisica_id, habitual_nivel_id, habitual_ala, habitual_referencia, creado_en
-               FROM usuarios WHERE id = ?'
+            "SELECT id, ficha, nombre, jefe_ficha, jefe_nombre, email, telefono_ext, celular, rol, tipo_cuenta, registrado, activo,
+                    email_verificado_en, habitual_ubicacion_fisica_id, habitual_nivel_id, habitual_ala, habitual_referencia, creado_en, {$alta}
+               FROM usuarios WHERE id = ?"
         );
         $stmt->execute([$usuarioId]);
         $u = $stmt->fetch();

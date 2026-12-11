@@ -11,6 +11,7 @@ use App\Core\Roles;
 use App\Core\Session;
 use App\Core\ValidationException;
 use App\Services\Alcance;
+use App\Services\AltaTrabajadorService;
 use App\Services\Catalog;
 use App\Services\CategoriaService;
 use App\Services\Mail\CorreoAjustes;
@@ -49,7 +50,8 @@ final class MesaController extends Controller
         $equipos = [];
         $uid = (int) ($_GET['u'] ?? 0);
         if ($uid > 0) {
-            $st = $pdo->prepare('SELECT id, ficha, nombre, jefe_nombre, telefono_ext, celular, email, registrado FROM usuarios WHERE id = ? AND activo = 1');
+            $alta = AltaTrabajadorService::disponible($pdo) ? 'alta_ti_en' : 'NULL AS alta_ti_en';
+            $st = $pdo->prepare("SELECT id, ficha, nombre, jefe_nombre, telefono_ext, celular, email, registrado, {$alta} FROM usuarios WHERE id = ? AND activo = 1");
             $st->execute([$uid]);
             $trabajador = $st->fetch() ?: null;
             $equipos = $trabajador ? (new TicketService($pdo))->equiposDeUsuario($uid) : [];
@@ -70,6 +72,7 @@ final class MesaController extends Controller
             'contacto'      => $trabajador ? (new TicketService($pdo))->contactoDe((int) $trabajador['id']) : ['email' => '', 'telefono_ext' => '', 'registrado' => false, 'recibe' => true],
             'levantados'    => $mesa->levantadosPor((int) $user['id']),
             'exigeRemedy'   => $sel > 0 && (new CorreoAjustes($pdo))->exigeFolioRemedy($sel),
+            'altaDisponible' => AltaTrabajadorService::disponible($pdo),
             'fila'          => $sel > 0 ? $mesa->fila($sel) : ['espera' => [], 'atencion' => [], 'cerrados' => []],
         ]);
     }
@@ -133,6 +136,33 @@ final class MesaController extends Controller
             redirect('/mesa');
         }
         redirect('/mesa?inst=' . (int) $in['mesa_instalacion_id']);
+    }
+
+    /** POST /mesa/trabajador: alta rápida de quien no viene en el GECA. */
+    public function registrarTrabajador(): void
+    {
+        $this->requireRole(Roles::TI);
+        $this->verifyCsrf();
+        $keys = ['alta_ficha', 'alta_nombre', 'alta_jefe', 'alta_ext', 'alta_email', 'alta_recibe'];
+        $in = [];
+        foreach ($keys as $k) {
+            $in[$k] = (string) $this->input($k);
+        }
+        $inst = (int) $this->input('inst');
+        try {
+            $r = (new AltaTrabajadorService(Database::getInstance()))->registrar([
+                'ficha' => $in['alta_ficha'], 'nombre' => $in['alta_nombre'], 'jefe_nombre' => $in['alta_jefe'],
+                'telefono_ext' => $in['alta_ext'], 'email' => $in['alta_email'], 'recibe_correos' => $in['alta_recibe'] === '' ? '0' : '1',
+            ], Auth::user());
+        } catch (ValidationException $e) {
+            foreach ($e->errors() as $error) {
+                Session::flash('danger', $error);
+            }
+            $this->rememberInput($keys);
+            redirect('/mesa?inst=' . $inst . '&alta=1#captura');
+        }
+        Session::flash('success', "Trabajador registrado con la ficha {$r['ficha']}. Ya puedes levantarle el ticket.");
+        redirect('/mesa?inst=' . $inst . '&u=' . $r['id'] . '#captura');
     }
 
     /** POST /mesa/{id}/tomar: toma cualquier ticket de la fila (fuera de turno queda registrado). */

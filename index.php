@@ -201,6 +201,7 @@ if (!$installMode) {
     $router->post('/importar/hoja', [ImportarController::class, 'hoja']);
     $router->get('/mesa', [MesaController::class, 'index']);
     $router->post('/mesa', [MesaController::class, 'store']);
+    $router->post('/mesa/trabajador', [MesaController::class, 'registrarTrabajador']);
     $router->post('/mesa/siguiente', [MesaController::class, 'siguiente']);
     $router->post('/mesa/{id}/tomar', [MesaController::class, 'tomar']);
     $router->post('/mesa/{id}/cerrar', [MesaController::class, 'cerrar']);

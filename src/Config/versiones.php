@@ -9,6 +9,9 @@ declare(strict_types=1);
  * @return array<string, array{fecha: string, cambios: list<string>, sql?: string}>
  */
 return [
+    '2026.12.11-12' => ['fecha' => '2026-12-11', 'cambios' => [
+        'Mesa: alta rápida de trabajadores que no vienen en el GECA ("Registrarlo"); quedan "pendientes en GECA" hasta que la carga trae su ficha. Sin ficha, provisional EXT-NNNNNN.',
+    ], 'sql' => '2026-12-11_alta_trabajador.sql'],
     '2026.12.11-11' => ['fecha' => '2026-12-11', 'cambios' => [
         'Logo en los correos: uno general y uno por instalación (Gestión › Correo y Remedy).',
         'Gestión › Versiones: versión instalada, historial y notas de cada versión.',

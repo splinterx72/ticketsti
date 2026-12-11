@@ -25,6 +25,7 @@ completo.
 | `2026-12-09_mesa_tickets.sql` | Tareas con datos del Excel | Mesa de Tickets | Clave corta por instalación, turno del día por instalación (KM45-DIC-10-007), canal, quién reporta y tomas fuera de turno |
 | `2026-12-10_recibe_correos.sql` | Mesa de Tickets | Correo del trabajador | Si el trabajador recibe o no correos de sus tickets (`usuarios.recibe_correos`) |
 | `2026-12-11_folio_sistema.sql` | Mesa de Tickets | Folio GLPI / Zammad | De qué sistema es el folio externo del ticket (`tickets.folio_sistema`) |
+| `2026-12-11_alta_trabajador.sql` | Mesa de Tickets | Alta rápida de trabajador | Trabajadores que TI registra a mano y siguen pendientes en GECA (`usuarios.alta_ti_por`, `alta_ti_en`) |
 
 ## Cómo aplicar una migración (phpMyAdmin en cPanel)
 

@@ -678,6 +678,10 @@ final class GecaSyncService
              ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)'
         );
 
+        // Si TI lo había dado de alta a mano ("pendiente en GECA"), al llegar
+        // en la carga deja de estar pendiente.
+        $altaTi = \App\Services\AltaTrabajadorService::disponible($this->pdo) ? ',
+                 alta_ti_en  = NULL' : '';
         $this->stmtUsuario = $this->pdo->prepare(
             'INSERT INTO usuarios (ficha, nombre, jefe_ficha, jefe_nombre, registrado)
              VALUES (?, ?, ?, ?, 0)
@@ -685,7 +689,7 @@ final class GecaSyncService
                  id          = LAST_INSERT_ID(id),
                  nombre      = IF(? = 1, nombre, VALUES(nombre)),
                  jefe_ficha  = VALUES(jefe_ficha),
-                 jefe_nombre = VALUES(jefe_nombre)'
+                 jefe_nombre = VALUES(jefe_nombre)' . $altaTi
         );
 
         // ubicacion_real_id, real_* y es_principal SOLO se fijan al insertar;

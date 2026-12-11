@@ -27,6 +27,7 @@ $vigentes = array_values(array_filter($f['equipos'], static fn (array $e): bool 
             <span class="font-monospace fs-6"><?= e($u['ficha']) ?></span>
             <span class="badge text-bg-<?= e($estadoCuenta[0]) ?> <?= $estadoCuenta[0] === 'light' ? 'border' : '' ?>"><?= e($estadoCuenta[1]) ?></span>
             <span class="badge text-bg-primary"><?= e($roles[$u['rol']] ?? $u['rol']) ?></span>
+            <?php if ($dist = \App\Services\AltaTrabajadorService::distintivo($u)): ?><span class="badge text-bg-warning" title="Registrado por TI desde la Mesa"><?= e($dist) ?></span><?php endif; ?>
             <?php if ($u['tipo_cuenta'] !== 'geca'): ?><span class="badge text-bg-dark"><?= e($tipos[$u['tipo_cuenta']] ?? $u['tipo_cuenta']) ?></span><?php endif; ?>
         </div>
     </div>

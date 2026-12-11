@@ -213,3 +213,16 @@ function test_acepta_tipo_de_equipo_como_tipo_componente(): void
     cargar_geca([$fila], $cols);
     assert_eq(equipo_por_serie('CPU-T')['tipo_componente'] ?? null, 'CPU', '"Tipo de Equipo" se reconoce');
 }
+
+function test_geca_quita_pendiente_a_quien_dio_de_alta_ti(): void
+{
+    $ag = usuario('AG20', 'agente_ti', 'ag20@pemex.com');
+    $r = (new App\Services\AltaTrabajadorService(test_pdo()))->registrar(['ficha' => '990011', 'nombre' => 'Capturado Por Ti', 'email' => 'cap@pemex.com'], $ag);
+    cargar_geca([geca_fila('F1', '990011', 'CPU', 'SERIEALTA1')]);
+    $u = test_pdo()->query('SELECT * FROM usuarios WHERE id = ' . $r['id'])->fetch();
+    assert_eq(null, $u['alta_ti_en'], 'ya no pendiente');
+    assert_eq('PERSONA 990011', $u['nombre'], 'nombre del GECA');
+    assert_eq('cap@pemex.com', $u['email'], 'correo intacto');
+    assert_eq(1, (int) scalar('SELECT COUNT(*) FROM usuarios WHERE ficha = ?', ['990011']), 'sin duplicado');
+    assert_eq($r['id'], (int) equipo_por_serie('SERIEALTA1')['usuario_id'], 'equipo a su nombre');
+}

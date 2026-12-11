@@ -93,6 +93,36 @@ $turnoTxt = static fn (array $t): string => $t['turno'] ?: $t['folio'];
                             </a>
                         <?php endforeach; ?>
                     </div>
+                    <?php if (!empty($altaDisponible)):
+                        $abrir = isset($_GET['alta']) || ($q !== '' && $resultados === []);
+                        $fichaQ = preg_match('/^[\p{L}\p{N}._-]{2,20}$/u', $q) === 1 && preg_match('/\d/', $q) === 1 ? $q : '';
+                        $nombreQ = $fichaQ === '' ? $q : ''; ?>
+                        <details class="mt-3 border rounded-3 p-2"<?= $abrir ? ' open' : '' ?>>
+                            <summary class="small fw-semibold">¿No aparece en el GECA? Registrarlo</summary>
+                            <form method="post" action="<?= e(url('/mesa/trabajador')) ?>" class="mt-2 needs-loading">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="inst" value="<?= e($sel) ?>">
+                                <div class="row g-2">
+                                    <div class="col-5"><label class="form-label small mb-0" for="alta_ficha">Ficha</label>
+                                        <input class="form-control form-control-sm" id="alta_ficha" name="alta_ficha" maxlength="20" value="<?= e($v('alta_ficha', $fichaQ)) ?>" placeholder="Vacía = provisional"></div>
+                                    <div class="col-7"><label class="form-label small mb-0" for="alta_nombre">Nombre completo</label>
+                                        <input class="form-control form-control-sm" id="alta_nombre" name="alta_nombre" maxlength="150" required value="<?= e($v('alta_nombre', $nombreQ)) ?>"></div>
+                                    <div class="col-7"><label class="form-label small mb-0" for="alta_jefe">Jefe (opcional)</label>
+                                        <input class="form-control form-control-sm" id="alta_jefe" name="alta_jefe" maxlength="150" value="<?= e($v('alta_jefe')) ?>"></div>
+                                    <div class="col-5"><label class="form-label small mb-0" for="alta_ext">Extensión</label>
+                                        <input class="form-control form-control-sm" id="alta_ext" name="alta_ext" maxlength="30" value="<?= e($v('alta_ext')) ?>"></div>
+                                    <div class="col-12"><label class="form-label small mb-0" for="alta_email">Correo (opcional)</label>
+                                        <input class="form-control form-control-sm" id="alta_email" name="alta_email" type="email" maxlength="150" value="<?= e($v('alta_email')) ?>"></div>
+                                    <div class="col-12 form-check ms-1">
+                                        <input class="form-check-input" type="checkbox" id="alta_recibe" name="alta_recibe" value="1"<?= ($old['alta_recibe'] ?? '1') !== '' ? ' checked' : '' ?>>
+                                        <label class="form-check-label small" for="alta_recibe">Recibe correos de sus tickets</label>
+                                    </div>
+                                </div>
+                                <div class="form-text">Queda como <strong>pendiente en GECA</strong>; cuando la carga semanal traiga su ficha se actualiza sola. Sin ficha se le asigna una provisional (EXT-…).</div>
+                                <button class="btn btn-sm btn-primary mt-2" type="submit"><i class="bi bi-person-plus me-1"></i>Registrar y continuar</button>
+                            </form>
+                        </details>
+                    <?php endif; ?>
                 <?php else: ?>
                     <div class="border rounded-3 p-2 mb-3 bg-body-tertiary small">
                         <div class="d-flex justify-content-between">
@@ -100,6 +130,7 @@ $turnoTxt = static fn (array $t): string => $t['turno'] ?: $t['folio'];
                             <a href="<?= e(url('/mesa?inst=' . $sel)) ?>">Cambiar</a>
                         </div>
                         <?php if ($trabajador['jefe_nombre']): ?><div class="text-body-secondary">Jefe: <?= e($trabajador['jefe_nombre']) ?></div><?php endif; ?>
+                        <?php if ($dist = \App\Services\AltaTrabajadorService::distintivo($trabajador)): ?><span class="badge text-bg-warning mt-1"><i class="bi bi-exclamation-triangle me-1"></i><?= e($dist) ?></span><?php endif; ?>
                     </div>
                     <form method="post" action="<?= e(url('/mesa')) ?>" class="needs-loading" novalidate>
                         <?= csrf_field() ?>

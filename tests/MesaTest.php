@@ -362,3 +362,14 @@ function test_ticket_de_ti_va_a_todos_los_agentes_y_supervisores_de_la_instalaci
         $GLOBALS['__app_config']['mail']['driver'] = 'off';
     }
 }
+
+function test_alta_trabajador_y_ticket_desde_la_mesa(): void
+{
+    $inst = instalacion('KM 4.5');
+    $ag = usuario('AG11', 'agente_ti', 'ag11@pemex.com');
+    asignar_agente($ag['id'], $inst);
+    $r = (new App\Services\AltaTrabajadorService(test_pdo()))->registrar(['ficha' => '445566', 'nombre' => 'Pedro Nuevo Ingreso', 'telefono_ext' => '1234'], $ag);
+    $trab = test_pdo()->query('SELECT * FROM usuarios WHERE id = ' . $r['id'])->fetch();
+    $t = (new App\Services\TicketService(test_pdo()))->create($ag, mesa_form($trab, $inst));
+    assert_eq($r['id'], (int) scalar('SELECT usuario_solicitante_id FROM tickets WHERE id = ?', [$t['id']]), 'ticket a su nombre');
+}

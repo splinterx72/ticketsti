@@ -121,6 +121,8 @@ CREATE TABLE usuarios (
     telefono_ext VARCHAR(30) NULL,
     celular VARCHAR(20) NULL,
     recibe_correos TINYINT(1) NOT NULL DEFAULT 1,
+    alta_ti_por INT UNSIGNED NULL,
+    alta_ti_en DATETIME NULL,
     ubicacion_habitual_id INT UNSIGNED NULL,
     rol ENUM('usuario', 'agente_ti', 'supervisor', 'coordinador', 'admin_ti') NOT NULL DEFAULT 'usuario',
     tipo_cuenta ENUM('geca', 'administracion', 'prueba') NOT NULL DEFAULT 'geca',
