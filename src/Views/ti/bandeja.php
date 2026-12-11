@@ -24,9 +24,14 @@ $vistas = [
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h4 mb-0"><i class="bi bi-kanban me-1"></i>Bandeja de TI</h1>
-    <?php if (($resumen['urgentes'] ?? 0) > 0): ?>
-        <span class="badge text-bg-danger fs-6"><i class="bi bi-exclamation-triangle me-1"></i><?= e($resumen['urgentes']) ?> urgente(s) abiertos</span>
-    <?php endif; ?>
+    <div class="d-flex align-items-center gap-2">
+        <?php if (($resumen['urgentes'] ?? 0) > 0): ?>
+            <span class="badge text-bg-danger fs-6"><i class="bi bi-exclamation-triangle me-1"></i><?= e($resumen['urgentes']) ?> urgente(s) abiertos</span>
+        <?php endif; ?>
+        <?php if (($authUser['rol'] ?? '') === 'admin_ti'): ?>
+            <a class="btn btn-sm btn-outline-danger" href="<?= e(url('/ti/tickets/borrar')) ?>"><i class="bi bi-trash3 me-1"></i>Borrar tickets</a>
+        <?php endif; ?>
+    </div>
 </div>
 
 <?php if (!empty($filtroLugar)): ?>

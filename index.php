@@ -31,6 +31,7 @@ use App\Controllers\DelegacionController;
 use App\Controllers\FormatoController;
 use App\Controllers\FormatoAdminController;
 use App\Controllers\DiagnosticoController;
+use App\Controllers\TicketBorradoController;
 use App\Controllers\GecaController;
 use App\Controllers\InstallController;
 use App\Controllers\InstalacionController;
@@ -181,6 +182,8 @@ if (!$installMode) {
 
     // Bandeja de TI.
     $router->get('/ti/tickets', [TiController::class, 'inbox']);
+    $router->get('/ti/tickets/borrar', [TicketBorradoController::class, 'index']);
+    $router->post('/ti/tickets/borrar', [TicketBorradoController::class, 'borrar']);
     $router->post('/tickets/{id}/gestion', [TiController::class, 'manage']);
     $router->post('/tickets/{id}/tomar', [TiController::class, 'take']);
     $router->post('/tickets/{id}/asignar-sugerido', [TiController::class, 'assignSuggested']);
