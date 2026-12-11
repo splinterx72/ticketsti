@@ -316,3 +316,31 @@ function test_fila_robusta(): void
     $turnos = array_map(static fn (int $id): string => (string) scalar('SELECT turno_num FROM tickets WHERE id = ?', [$id]), [$r1['id'], $r2['id'], $r3['id']]);
     assert_eq($turnos, ['1', '2', '3'], 'consecutivo 1, 2, 3');
 }
+
+function test_correo_a_quien_levanta_trae_ubicacion_y_contacto(): void
+{
+    $GLOBALS['__app_config']['mail']['driver'] = 'smtp';
+    \App\Services\Mail\Notifier::reiniciarCola();
+    try {
+        $pdo = test_pdo();
+        $u = ejemplos_usuario();
+        $ag = usuario('AGM1', 'agente_ti', 'agm1@pemex.com');
+        asignar_agente($ag['id'], $u['km']);
+        $trab = usuario('66001', 'usuario', 'edgar@pemex.com');
+        $pdo->prepare("UPDATE usuarios SET telefono_ext = '73558', celular = '9381234567' WHERE id = ?")->execute([$trab['id']]);
+        $r = (new TicketService($pdo))->create($ag, mesa_form($trab, $u['km'], [
+            'reportada_instalacion_id' => (string) $u['km'], 'reportada_ubicacion_fisica_id' => (string) $u['holkanaab'],
+            'reportada_nivel_id' => (string) nivel_id('1'), 'reportada_ala' => 'sur', 'reportada_referencia' => 'Junto a la impresora',
+        ]));
+        \App\Services\Mail\Notifier::ticketCreado($r['id']);
+        $copia = array_values(array_filter(\App\Services\Mail\Notifier::cola(), static fn (array $m): bool => $m['to'] === 'agm1@pemex.com'));
+        assert_eq(count($copia), 1, 'quien lo levantó recibe su copia');
+        $txt = $copia[0]['text'];
+        foreach (['Edificio Holkanaab', 'Nivel 1', 'Ala Sur', '73558', '9381234567', 'Junto a la impresora', 'ficha 66001'] as $esperado) {
+            assert_true(str_contains($txt, $esperado), "la copia trae: {$esperado}");
+        }
+    } finally {
+        \App\Services\Mail\Notifier::reiniciarCola();
+        $GLOBALS['__app_config']['mail']['driver'] = 'off';
+    }
+}

@@ -55,7 +55,8 @@ final class Notifier
                 "[{$t['folio']}] Levantaste un ticket a nombre de {$t['solicitante_nombre']}",
                 'Ticket registrado',
                 "Registramos el ticket que levantaste a nombre de {$t['solicitante_nombre']}. Te avisaremos también a ti de su avance.",
-                self::resumen($t),
+                // A TI (Mesa / Nuevo ticket) con ubicación y contacto; al delegado del jefe, breve.
+                self::levantoTi($t) ? self::resumenParaQuienLevanta($t) : self::resumen($t),
                 $url,
                 'Ver ticket'
             );
@@ -743,8 +744,66 @@ final class Notifier
         if ($t['serie'] !== null) {
             $datos['Equipo'] = $t['serie'] . ' · ' . componente_label((string) $t['componente_afectado']);
         }
-        if ($t['ubicacion_reportada'] !== null) {
-            $datos['Ubicación'] = (string) $t['ubicacion_reportada'];
+        $ubicacion = self::ubicacionTexto($t);
+        if ($ubicacion !== '') {
+            $datos['Ubicación'] = $ubicacion;
+        }
+        return $datos;
+    }
+
+    /** ¿Lo levantó alguien de TI a nombre del trabajador? */
+    private static function levantoTi(array $t): bool
+    {
+        if (empty($t['creado_por_id'])) {
+            return false;
+        }
+        $st = Database::getInstance()->prepare('SELECT rol FROM usuarios WHERE id = ?');
+        $st->execute([(int) $t['creado_por_id']]);
+        return \App\Core\Roles::esTi((string) $st->fetchColumn());
+    }
+
+    /** "Instalación › Edificio › Nivel › Ala" (o la ubicación GECA antigua si no hay física). */
+    private static function ubicacionTexto(array $t): string
+    {
+        // La etiqueta física ya empieza con la instalación.
+        if (!empty($t['ubicacion_fisica'])) {
+            return (string) $t['ubicacion_fisica'];
+        }
+        if (!empty($t['instalacion_nombre'])) {
+            return (string) $t['instalacion_nombre'];
+        }
+        return !empty($t['ubicacion_reportada']) ? (string) $t['ubicacion_reportada'] : '';
+    }
+
+    /**
+     * Copia a quien levantó el ticket a nombre de otro (Mesa, TI, delegado):
+     * el resumen más cómo localizar y contactar al trabajador.
+     *
+     * @param array<string, mixed> $t
+     * @return array<string, string>
+     */
+    private static function resumenParaQuienLevanta(array $t): array
+    {
+        $datos = self::resumen($t);
+        if (!empty($t['turno'])) {
+            $datos = ['Turno' => (string) $t['turno']] + $datos;
+        }
+        $datos['Trabajador'] = $t['solicitante_nombre'] . ' (ficha ' . $t['solicitante_ficha'] . ')';
+        $datos['Extensión'] = !empty($t['solicitante_ext']) ? (string) $t['solicitante_ext'] : '—';
+        if (!empty($t['solicitante_celular'])) {
+            $datos['Celular'] = (string) $t['solicitante_celular'];
+        }
+        if (!empty($t['reporta_nombre']) || !empty($t['reporta_ext'])) {
+            $datos['Reportó'] = trim((string) ($t['reporta_nombre'] ?? '') . (!empty($t['reporta_ext']) ? ' · ext. ' . $t['reporta_ext'] : ''));
+        }
+        if (!isset($datos['Ubicación'])) {
+            $datos['Ubicación'] = 'No indicó ubicación';
+        }
+        if (!empty($t['referencia'])) {
+            $datos['Referencia'] = (string) $t['referencia'];
+        }
+        if (!empty($t['indicaciones'])) {
+            $datos['Indicaciones del lugar'] = (string) $t['indicaciones'];
         }
         return $datos;
     }
