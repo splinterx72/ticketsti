@@ -317,7 +317,7 @@ function test_fila_robusta(): void
     assert_eq($turnos, ['1', '2', '3'], 'consecutivo 1, 2, 3');
 }
 
-function test_correo_a_quien_levanta_trae_ubicacion_y_contacto(): void
+function test_ticket_de_ti_va_a_todos_los_agentes_y_supervisores_de_la_instalacion(): void
 {
     $GLOBALS['__app_config']['mail']['driver'] = 'smtp';
     \App\Services\Mail\Notifier::reiniciarCola();
@@ -325,7 +325,16 @@ function test_correo_a_quien_levanta_trae_ubicacion_y_contacto(): void
         $pdo = test_pdo();
         $u = ejemplos_usuario();
         $ag = usuario('AGM1', 'agente_ti', 'agm1@pemex.com');
-        asignar_agente($ag['id'], $u['km']);
+        $ag2 = usuario('AGM2', 'agente_ti', 'agm2@pemex.com');
+        $sup = usuario('SUPM', 'supervisor', 'supm@pemex.com');
+        $prueba = usuario('AGMP', 'agente_ti', 'prueba@pemex.com');
+        $pdo->prepare("UPDATE usuarios SET tipo_cuenta = 'prueba' WHERE id = ?")->execute([$prueba['id']]);
+        $otra = usuario('AGL1', 'agente_ti', 'laguna@pemex.com');
+        foreach ([$ag, $ag2, $prueba] as $x) {
+            asignar_agente($x['id'], $u['km']);
+        }
+        asignar_supervisor($sup['id'], $u['km']);
+        asignar_agente($otra['id'], $u['laguna']);
         $trab = usuario('66001', 'usuario', 'edgar@pemex.com');
         $pdo->prepare("UPDATE usuarios SET telefono_ext = '73558', celular = '9381234567' WHERE id = ?")->execute([$trab['id']]);
         $r = (new TicketService($pdo))->create($ag, mesa_form($trab, $u['km'], [
@@ -333,11 +342,20 @@ function test_correo_a_quien_levanta_trae_ubicacion_y_contacto(): void
             'reportada_nivel_id' => (string) nivel_id('1'), 'reportada_ala' => 'sur', 'reportada_referencia' => 'Junto a la impresora',
         ]));
         \App\Services\Mail\Notifier::ticketCreado($r['id']);
-        $copia = array_values(array_filter(\App\Services\Mail\Notifier::cola(), static fn (array $m): bool => $m['to'] === 'agm1@pemex.com'));
-        assert_eq(count($copia), 1, 'quien lo levantó recibe su copia');
-        $txt = $copia[0]['text'];
-        foreach (['Edificio Holkanaab', 'Nivel 1', 'Ala Sur', '73558', '9381234567', 'Junto a la impresora', 'ficha 66001'] as $esperado) {
-            assert_true(str_contains($txt, $esperado), "la copia trae: {$esperado}");
+        $cola = \App\Services\Mail\Notifier::cola();
+        $porDestino = [];
+        foreach ($cola as $m) {
+            $porDestino[$m['to']][] = $m['text'];
+        }
+        foreach (['agm1@pemex.com', 'agm2@pemex.com', 'supm@pemex.com'] as $d) {
+            assert_eq(count($porDestino[$d] ?? []), 1, "un solo correo a {$d}");
+        }
+        assert_true(!isset($porDestino['prueba@pemex.com']), 'la cuenta de prueba no');
+        assert_true(!isset($porDestino['laguna@pemex.com']), 'otra instalación no');
+        assert_true(isset($porDestino['edgar@pemex.com']), 'el trabajador recibe su confirmación');
+        $txt = $porDestino['agm1@pemex.com'][0];
+        foreach (['Edificio Holkanaab', 'Nivel 1', 'Ala Sur', '73558', '9381234567', 'Junto a la impresora', '66001', 'Turno'] as $esperado) {
+            assert_true(str_contains($txt, $esperado), "quien lo levantó recibe la ficha completa con: {$esperado}");
         }
     } finally {
         \App\Services\Mail\Notifier::reiniciarCola();

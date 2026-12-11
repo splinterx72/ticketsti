@@ -48,23 +48,29 @@ final class Notifier
             $url,
             'Ver mi ticket'
         );
-        if (!empty($t['creado_por_email'])) {
-            // Copia breve a quien lo levantó a nombre del jefe.
+        $levantoTi = self::levantoTi($t);
+        if (!empty($t['creado_por_email']) && !$levantoTi) {
+            // Copia breve a quien lo levantó a nombre del jefe (delegación).
             self::queue(
                 (string) $t['creado_por_email'],
                 "[{$t['folio']}] Levantaste un ticket a nombre de {$t['solicitante_nombre']}",
                 'Ticket registrado',
                 "Registramos el ticket que levantaste a nombre de {$t['solicitante_nombre']}. Te avisaremos también a ti de su avance.",
-                // A TI (Mesa / Nuevo ticket) con ubicación y contacto; al delegado del jefe, breve.
-                self::levantoTi($t) ? self::resumenParaQuienLevanta($t) : self::resumen($t),
+                self::resumen($t),
                 $url,
                 'Ver ticket'
             );
         }
 
         $detalle = self::fichaCompleta($t);
-        foreach (self::avisoTicketNuevo($t['instalacion_id'] !== null ? (int) $t['instalacion_id'] : null) as $email) {
-            if (in_array(mb_strtolower($email), self::interesados($t), true)) {
+        $destinos = self::avisoTicketNuevo($t['instalacion_id'] !== null ? (int) $t['instalacion_id'] : null);
+        if ($levantoTi) {
+            // Lo registró TI: la ficha completa a todos los agentes y supervisores de la instalación, incluido quien lo levantó.
+            $destinos = self::unicos(array_merge($destinos, self::personalDe($t['instalacion_id'] !== null ? (int) $t['instalacion_id'] : null), [(string) $t['creado_por_email']]));
+        }
+        $omitir = $levantoTi ? [mb_strtolower(Mailer::cleanAddress((string) ($t['solicitante_email'] ?? '')))] : self::interesados($t);
+        foreach ($destinos as $email) {
+            if (in_array(mb_strtolower($email), $omitir, true)) {
                 continue;
             }
             self::queue(
@@ -664,6 +670,11 @@ final class Notifier
         $sla = (new \App\Services\SlaService($pdo))->estado($t);
         $d = [
             'Folio'      => (string) $t['folio'],
+        ];
+        if (!empty($t['turno'])) {
+            $d['Turno'] = (string) $t['turno'];
+        }
+        $d += [
             'Asunto'     => (string) $t['titulo'],
             'Tipo'       => tipo_label((string) $t['tipo_ticket']),
             'Prioridad'  => ucfirst((string) $t['prioridad']),
@@ -686,6 +697,9 @@ final class Notifier
                 !empty($t['creado_por_celular']) ? 'cel. ' . $t['creado_por_celular'] : null,
             ]);
             $d['Levantado por'] = $t['creado_por_nombre'] . ($contacto !== [] ? ' (' . implode(', ', $contacto) . ')' : '');
+        }
+        if (!empty($t['reporta_nombre']) || !empty($t['reporta_ext'])) {
+            $d['Reportó'] = trim((string) ($t['reporta_nombre'] ?? '') . (!empty($t['reporta_ext']) ? ' · ext. ' . $t['reporta_ext'] : ''));
         }
         $d['Jefe'] = !empty($t['solicitante_jefe'])
             ? $t['solicitante_jefe'] . (!empty($t['solicitante_jefe_ficha']) ? ' (ficha ' . $t['solicitante_jefe_ficha'] . ')' : '')
@@ -751,6 +765,26 @@ final class Notifier
         return $datos;
     }
 
+    /**
+     * Correos de los agentes y supervisores vigentes de la instalación (sin
+     * cuentas de prueba). Sin instalación: nadie extra (ya va a todo TI).
+     *
+     * @return list<string>
+     */
+    private static function personalDe(?int $instalacionId): array
+    {
+        if ($instalacionId === null) {
+            return [];
+        }
+        $pdo = Database::getInstance();
+        $ids = array_column((new Alcance($pdo))->asignablesEn($instalacionId), 'id');
+        if ($ids === []) {
+            return [];
+        }
+        $rows = $pdo->query('SELECT email FROM usuarios WHERE email IS NOT NULL AND id IN (' . implode(',', array_map('intval', $ids)) . ')')->fetchAll(\PDO::FETCH_COLUMN);
+        return self::unicos(array_map('strval', $rows));
+    }
+
     /** ¿Lo levantó alguien de TI a nombre del trabajador? */
     private static function levantoTi(array $t): bool
     {
@@ -773,39 +807,6 @@ final class Notifier
             return (string) $t['instalacion_nombre'];
         }
         return !empty($t['ubicacion_reportada']) ? (string) $t['ubicacion_reportada'] : '';
-    }
-
-    /**
-     * Copia a quien levantó el ticket a nombre de otro (Mesa, TI, delegado):
-     * el resumen más cómo localizar y contactar al trabajador.
-     *
-     * @param array<string, mixed> $t
-     * @return array<string, string>
-     */
-    private static function resumenParaQuienLevanta(array $t): array
-    {
-        $datos = self::resumen($t);
-        if (!empty($t['turno'])) {
-            $datos = ['Turno' => (string) $t['turno']] + $datos;
-        }
-        $datos['Trabajador'] = $t['solicitante_nombre'] . ' (ficha ' . $t['solicitante_ficha'] . ')';
-        $datos['Extensión'] = !empty($t['solicitante_ext']) ? (string) $t['solicitante_ext'] : '—';
-        if (!empty($t['solicitante_celular'])) {
-            $datos['Celular'] = (string) $t['solicitante_celular'];
-        }
-        if (!empty($t['reporta_nombre']) || !empty($t['reporta_ext'])) {
-            $datos['Reportó'] = trim((string) ($t['reporta_nombre'] ?? '') . (!empty($t['reporta_ext']) ? ' · ext. ' . $t['reporta_ext'] : ''));
-        }
-        if (!isset($datos['Ubicación'])) {
-            $datos['Ubicación'] = 'No indicó ubicación';
-        }
-        if (!empty($t['referencia'])) {
-            $datos['Referencia'] = (string) $t['referencia'];
-        }
-        if (!empty($t['indicaciones'])) {
-            $datos['Indicaciones del lugar'] = (string) $t['indicaciones'];
-        }
-        return $datos;
     }
 
     /**
