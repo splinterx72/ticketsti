@@ -351,6 +351,8 @@ html:has(.installer-bg) { background: #0a4f62; }
 .turno { font-family: var(--mesa-font-condensed); font-weight: 700; letter-spacing: .02em; }
 
 /* Distintivo del tipo de usuario en sesión (encabezado) */
+.nav-usuario-nombre { max-width: 11rem; min-width: 0; }
+@media (min-width: 1400px) { .nav-usuario-nombre { max-width: 16rem; } }
 .rol-badge { font-weight: 600; letter-spacing: .02em; border: 1px solid rgba(255,255,255,.55); }
 .rol-badge.rol-admin_ti { background: #dc3c3d; color: #fff; }
 .rol-badge.rol-coordinador { background: #7b3fb5; color: #fff; }
