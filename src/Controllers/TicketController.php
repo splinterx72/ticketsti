@@ -103,8 +103,8 @@ final class TicketController extends Controller
             $stmt->execute([$ficha]);
             $paraId = (int) $stmt->fetchColumn();
             if ($paraId === 0 && \App\Services\AltaTrabajadorService::disponible($pdo)) {
-                Session::flash('info', "La ficha {$ficha} no está en el GECA. Regístrala aquí y luego levanta el ticket.");
-                redirect('/mesa?q=' . rawurlencode($ficha) . '&alta=1#captura');
+                // Primero se avisa (pudo escribirla mal) y se ofrece registrarla.
+                redirect('/tickets/nuevo?no_existe=' . rawurlencode($ficha));
             }
             if ($paraId === 0 || $paraId === (int) $user['id']) {
                 Session::flash('danger', $paraId === 0 ? "No existe un trabajador con la ficha {$ficha}." : 'Esa es tu propia ficha.');
@@ -142,8 +142,13 @@ final class TicketController extends Controller
         }
 
         $categorias = new \App\Services\CategoriaService($pdo);
+        $noExiste = $supervisa ? strtoupper(trim((string) ($_GET['no_existe'] ?? ''))) : '';
+        if (preg_match('/^[\p{L}\p{N}._-]{1,20}$/u', $noExiste) !== 1) {
+            $noExiste = '';
+        }
         $this->view('tickets/create', [
             'title'       => 'Nuevo ticket',
+            'fichaNoExiste' => $noExiste,
             'categorias'  => $categorias->todas(true),
             // Tipos de TI: solo en el ticket propio de un agente (no a nombre de otro).
             'misTareas'   => Auth::hasRole(Roles::TI) && $para === null && modulo('tareas')

@@ -15,6 +15,7 @@
  * @var list<array{id: int, nombre: string, descripcion: ?string}> $categorias
  * @var array<string, string> $tiposTi  tipos que solo TI usa en sus propios tickets (varios equipos)
  * @var list<array<string, mixed>> $misTareas  asignaciones abiertas del agente (para sumar el ticket a su avance)
+ * @var string $fichaNoExiste  ficha buscada que no existe (se ofrece registrarla)
  */
 $tipoSel = $old['tipo_ticket'] ?? 'incidencia';
 $catSel = (int) ($old['categoria_id'] ?? 0);
@@ -42,12 +43,19 @@ if ($hasOld) {
     <a href="<?= e(url('/tickets')) ?>" class="btn btn-link"><i class="bi bi-arrow-left me-1"></i>Mis tickets</a>
 </div>
 
+<?php if ($supervisa && ($fichaNoExiste ?? '') !== ''): ?>
+    <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2" role="alert">
+        <i class="bi bi-exclamation-triangle"></i>
+        <span class="me-auto">No existe un trabajador con la ficha <strong class="font-monospace"><?= e($fichaNoExiste) ?></strong>. Revisa que esté bien escrita; si es correcta y no viene en el GECA, puedes registrarlo.</span>
+        <a class="btn btn-sm btn-primary" href="<?= e(url('/mesa?q=' . rawurlencode($fichaNoExiste) . '&alta=1#captura')) ?>"><i class="bi bi-person-plus me-1"></i>Registrarlo</a>
+    </div>
+<?php endif; ?>
 <?php if ($supervisa): ?>
     <form method="get" action="<?= e(url('/tickets/nuevo')) ?>" class="card border-0 shadow-sm mb-4 para-quien<?= $para !== null ? ' is-delegado' : '' ?>">
         <div class="card-body d-flex flex-wrap align-items-end gap-2">
             <div class="flex-grow-1" style="max-width: 22rem;">
                 <label class="form-label fw-semibold mb-1" for="ficha"><i class="bi bi-person-plus me-1"></i>¿Para quién es el ticket?</label>
-                <input class="form-control font-monospace" id="ficha" name="ficha" maxlength="20" placeholder="Ficha del trabajador (vacío = para mí)" value="<?= e($para['ficha'] ?? '') ?>">
+                <input class="form-control font-monospace" id="ficha" name="ficha" maxlength="20" placeholder="Ficha del trabajador (vacío = para mí)" value="<?= e($para['ficha'] ?? ($fichaNoExiste ?? '')) ?>">
                 <div class="form-text"><a href="<?= e(url('/mesa?alta=1#captura')) ?>"><i class="bi bi-person-plus me-1"></i>¿No está en el GECA? Registrarlo</a></div>
             </div>
             <?php if ($jefes !== []): ?>

@@ -9,6 +9,9 @@ declare(strict_types=1);
  * @return array<string, array{fecha: string, cambios: list<string>, sql?: string}>
  */
 return [
+    '2026.12.11-14' => ['fecha' => '2026-12-11', 'cambios' => [
+        'Nuevo ticket: una ficha que no existe primero se avisa (por si se escribió mal) con botón "Registrarlo" que lleva al alta de la Mesa.',
+    ]],
     '2026.12.11-13' => ['fecha' => '2026-12-11', 'cambios' => [
         'Nuevo ticket: si la ficha no existe lleva a la Mesa con "Registrarlo" abierto; enlace "¿No está en el GECA? Registrarlo".',
     ]],
