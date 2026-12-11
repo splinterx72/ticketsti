@@ -188,23 +188,13 @@ if ($hasOld) {
                 <div class="card-header bg-white fw-semibold">2. ¿Qué equipo?</div>
                 <div class="card-body">
                     <label for="equipo_id" class="form-label fw-semibold">Equipo</label>
-                    <select class="form-select" id="equipo_id" name="equipo_id">
-                        <?php foreach ($equipos as $eq): ?>
-                            <option value="<?= e($eq['id']) ?>"
-                                    data-serie="<?= e($eq['serie']) ?>"
-                                    data-m1="<?= e($eq['serie_monitor1'] ?? '') ?>"
-                                    data-m2="<?= e($eq['serie_monitor2'] ?? '') ?>"
-                                    data-ub="<?= e($eq['real_ubicacion_fisica_id'] ?? '') ?>"
-                                    data-niv="<?= e($eq['real_nivel_id'] ?? '') ?>"
-                                    data-ala="<?= e($eq['real_ala'] ?? '') ?>"
-                                    data-geca-inst="<?= e($instalacionGeca[(int) $eq['id']] ?? '') ?>"
-                                    data-geca="<?= e($eq['ubicacion_geca'] ?? '') ?>"
-                                    <?= (int) $eq['id'] === $equipoSel ? 'selected' : '' ?>>
-                                <?= !empty($eq['tipo_componente']) ? e(tipo_equipo($eq['tipo_componente'])) . ' · ' : '' ?><?= e($eq['serie']) ?> — <?= e(trim(($eq['marca'] ?? '') . ' ' . ($eq['modelo'] ?? ''))) ?>
-                                <?= (int) $eq['es_principal'] === 1 ? '★ Principal' : '' ?>
-                                <?= (int) $eq['vigente_en_geca'] === 0 ? '(no vigente)' : '' ?>
-                            </option>
-                        <?php endforeach; ?>
+                    <select class="form-select" id="equipo_id" name="equipo_id" data-sync-componente>
+                        <?= partial('equipo_opciones', [
+                            'equipos' => $equipos, 'sel' => $equipoSel, 'comp' => (string) $componenteSel, 'marcas' => true,
+                            'attrs' => static fn (array $eq): string => 'data-serie="' . e($eq['serie']) . '" data-m1="' . e($eq['serie_monitor1'] ?? '') . '" data-m2="' . e($eq['serie_monitor2'] ?? '')
+                                . '" data-ub="' . e($eq['real_ubicacion_fisica_id'] ?? '') . '" data-niv="' . e($eq['real_nivel_id'] ?? '') . '" data-ala="' . e($eq['real_ala'] ?? '')
+                                . '" data-geca-inst="' . e($instalacionGeca[(int) $eq['id']] ?? '') . '" data-geca="' . e($eq['ubicacion_geca'] ?? '') . '"',
+                        ]) ?>
                         <option value="0" <?= $equipoSel === 0 ? 'selected' : '' ?>>Sin equipo / Incidencia general</option>
                     </select>
                     <?php if ($equipos === []): ?>

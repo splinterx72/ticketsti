@@ -92,11 +92,9 @@ $equipoSel = (int) $v('equipo_id', $mismoTrab ? (string) ($t['equipo_id'] ?? 0) 
             <div class="card border-0 shadow-sm mb-4">
                 <div class="card-header bg-white fw-semibold">Equipo de <?= e($trab['nombre']) ?></div>
                 <div class="card-body">
-                    <select class="form-select mb-2" name="equipo_id" aria-label="Equipo">
+                    <select class="form-select mb-2" name="equipo_id" aria-label="Equipo" data-sync-componente>
                         <option value="0">Sin equipo / incidencia general</option>
-                        <?php foreach ($equipos as $eq): ?>
-                            <option value="<?= e($eq['id']) ?>" <?= (int) $eq['id'] === $equipoSel ? 'selected' : '' ?>><?= e(trim((tipo_equipo((string) ($eq['tipo_componente'] ?? '')) ? tipo_equipo((string) $eq['tipo_componente']) . ' · ' : '') . $eq['serie'] . ' — ' . ($eq['marca'] ?? '') . ' ' . ($eq['modelo'] ?? ''))) ?></option>
-                        <?php endforeach; ?>
+                        <?= partial('equipo_opciones', ['equipos' => $equipos, 'sel' => $equipoSel, 'comp' => $v('componente_afectado', (string) $t['componente_afectado']), 'marcas' => true]) ?>
                     </select>
                     <div class="d-flex flex-wrap gap-1" role="group" aria-label="Componente">
                         <?php foreach (['equipo' => 'Equipo', 'monitor_1' => 'Monitor 1', 'monitor_2' => 'Monitor 2', 'general' => 'General'] as $k => $label): ?>

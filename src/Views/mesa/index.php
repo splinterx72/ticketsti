@@ -160,10 +160,8 @@ $turnoTxt = static fn (array $t): string => $t['turno'] ?: $t['folio'];
                         <textarea class="form-control form-control-sm mb-2" id="descripcion" name="descripcion" rows="3" maxlength="5000"><?= e($v('descripcion')) ?></textarea>
 
                         <label class="form-label small fw-semibold mb-1" for="equipo_id">Equipo</label>
-                        <select class="form-select form-select-sm mb-1" id="equipo_id" name="equipo_id">
-                            <?php foreach ($equipos as $eq): ?>
-                                <option value="<?= e($eq['id']) ?>" <?= (int) $v('equipo_id', (string) ($equipos[0]['id'] ?? 0)) === (int) $eq['id'] ? 'selected' : '' ?>><?= e(trim((tipo_equipo((string) ($eq['tipo_componente'] ?? '')) ? tipo_equipo((string) $eq['tipo_componente']) . ' · ' : '') . $eq['serie'] . ' — ' . ($eq['marca'] ?? '') . ' ' . ($eq['modelo'] ?? ''))) ?></option>
-                            <?php endforeach; ?>
+                        <select class="form-select form-select-sm mb-1" id="equipo_id" name="equipo_id" data-sync-componente>
+                            <?= partial('equipo_opciones', ['equipos' => $equipos, 'sel' => (int) $v('equipo_id', (string) ($equipos[0]['id'] ?? 0)), 'comp' => $v('componente_afectado', 'equipo'), 'marcas' => true]) ?>
                             <option value="0" <?= $equipos === [] || $v('equipo_id') === '0' ? 'selected' : '' ?>>Sin equipo / incidencia general</option>
                         </select>
                         <div class="d-flex flex-wrap gap-1 mb-2" role="group" aria-label="Componente">

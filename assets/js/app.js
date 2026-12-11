@@ -401,6 +401,34 @@
         });
     });
 
+    // --- Equipo ↔ componente: los monitores casados son opciones propias del selector ---
+    document.querySelectorAll('select[data-sync-componente]').forEach(function (sel) {
+        var form = sel.form;
+        if (!form) { return; }
+        var radios = form.querySelectorAll('input[name="componente_afectado"]');
+        var opcion = function () { return sel.options[sel.selectedIndex]; };
+        sel.addEventListener('change', function () {
+            var opt = opcion();
+            var comp = opt ? opt.getAttribute('data-comp') : null;
+            if (sel.value === '0') { comp = 'general'; }
+            if (!comp) { return; }
+            var actual = form.querySelector('input[name="componente_afectado"]:checked');
+            // Al pasar a un equipo se conserva "General" si ya estaba elegido.
+            if (comp === 'equipo' && actual && actual.value === 'general') { return; }
+            radios.forEach(function (r) { if (r.value === comp) { r.checked = true; } });
+        });
+        radios.forEach(function (r) {
+            r.addEventListener('change', function () {
+                if (sel.value === '0' || r.value === 'general') { return; }
+                var comp = r.value === 'monitor_1' || r.value === 'monitor_2' ? r.value : 'equipo';
+                var valor = sel.value;
+                Array.prototype.forEach.call(sel.options, function (o) {
+                    if (o.value === valor && o.getAttribute('data-comp') === comp) { o.selected = true; }
+                });
+            });
+        });
+    });
+
     // --- Mesa: "Al guardar" solo ofrece al personal de la instalación elegida ---
     document.querySelectorAll('select[data-filtra-inst]').forEach(function (sel) {
         var origen = document.getElementById(sel.getAttribute('data-filtra-inst'));
