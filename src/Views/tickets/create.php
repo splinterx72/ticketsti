@@ -48,6 +48,7 @@ if ($hasOld) {
             <div class="flex-grow-1" style="max-width: 22rem;">
                 <label class="form-label fw-semibold mb-1" for="ficha"><i class="bi bi-person-plus me-1"></i>¿Para quién es el ticket?</label>
                 <input class="form-control font-monospace" id="ficha" name="ficha" maxlength="20" placeholder="Ficha del trabajador (vacío = para mí)" value="<?= e($para['ficha'] ?? '') ?>">
+                <div class="form-text"><a href="<?= e(url('/mesa?alta=1#captura')) ?>"><i class="bi bi-person-plus me-1"></i>¿No está en el GECA? Registrarlo</a></div>
             </div>
             <?php if ($jefes !== []): ?>
                 <select class="form-select w-auto" name="para" aria-label="O a nombre de quien te autorizó" data-autoenviar>

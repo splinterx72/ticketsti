@@ -102,6 +102,10 @@ final class TicketController extends Controller
             $stmt = $pdo->prepare('SELECT id FROM usuarios WHERE ficha = ?');
             $stmt->execute([$ficha]);
             $paraId = (int) $stmt->fetchColumn();
+            if ($paraId === 0 && \App\Services\AltaTrabajadorService::disponible($pdo)) {
+                Session::flash('info', "La ficha {$ficha} no está en el GECA. Regístrala aquí y luego levanta el ticket.");
+                redirect('/mesa?q=' . rawurlencode($ficha) . '&alta=1#captura');
+            }
             if ($paraId === 0 || $paraId === (int) $user['id']) {
                 Session::flash('danger', $paraId === 0 ? "No existe un trabajador con la ficha {$ficha}." : 'Esa es tu propia ficha.');
                 redirect('/tickets/nuevo');
