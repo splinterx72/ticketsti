@@ -249,8 +249,19 @@ $monitor = match ($t['componente_afectado']) {
                         </div>
                     <?php endif; ?>
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold" for="folio_remedy">Folio Remedy</label>
-                        <input class="form-control form-control-sm font-monospace" id="folio_remedy" name="folio_remedy" maxlength="40" value="<?= e($t['folio_remedy'] ?? '') ?>" placeholder="Captúralo cuando llegue (p. ej. WO0000014931785)">
+                        <label class="form-label small fw-semibold" for="folio_remedy">Folio GLPI / Zammad</label>
+                        <div class="input-group input-group-sm">
+                            <?php if (array_key_exists('folio_sistema', $t)): ?>
+                                <select class="form-select flex-grow-0 w-auto" name="folio_sistema" aria-label="Sistema del folio">
+                                    <option value="">Sistema…</option>
+                                    <?php foreach (\App\Services\TicketService::SISTEMAS_FOLIO as $k => $n): ?>
+                                        <option value="<?= e($k) ?>" <?= ($t['folio_sistema'] ?? '') === $k ? 'selected' : '' ?>><?= e($n) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            <?php endif; ?>
+                            <input class="form-control font-monospace" id="folio_remedy" name="folio_remedy" maxlength="40" value="<?= e($t['folio_remedy'] ?? '') ?>" placeholder="Captúralo cuando llegue">
+                        </div>
+                        <div class="form-text">Elige de qué sistema es el folio.</div>
                     </div>
                     <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-check2 me-1"></i>Guardar cambios</button>
                 </form>
@@ -309,7 +320,7 @@ $monitor = match ($t['componente_afectado']) {
             <dl class="card-body small mb-0 detail-list">
                 <?php if (!empty($t['categoria_nombre'])): ?><dt>Categoría</dt><dd title="<?= e($t['categoria_descripcion'] ?? '') ?>"><?= e($t['categoria_nombre']) ?></dd><?php endif; ?>
                 <dt>Departamento</dt><dd><?= e($t['departamento_nombre']) ?></dd>
-                <?php if (!empty($t['folio_remedy'])): ?><dt>Folio Remedy</dt><dd class="font-monospace"><?= e($t['folio_remedy']) ?></dd><?php endif; ?>
+                <?php if (!empty($t['folio_remedy'])): $sisF = \App\Services\TicketService::nombreSistemaFolio($t['folio_sistema'] ?? null); ?><dt>Folio <?= e($sisF !== '' ? $sisF : 'externo') ?></dt><dd class="font-monospace"><?= e($t['folio_remedy']) ?></dd><?php endif; ?>
                 <dt>Atiende</dt><dd><?= e($t['agente_nombre'] ?? 'Sin asignar') ?></dd>
                 <dt>Componente</dt><dd><?= e(componente_label($t['componente_afectado'])) ?></dd>
                 <?php if ($t['serie'] !== null): ?>

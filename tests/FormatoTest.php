@@ -165,10 +165,21 @@ function test_candado_de_cierre_y_folio_remedy(): void
     assert_eq(array_column($svc->firmas($id), 'modo'), ['autografa', 'autografa', 'autografa'], 'las tres firmas en papel');
 
     (new \App\Services\Mail\CorreoAjustes(test_pdo()))->guardar('remedy@pemex.com', '', (int) $s['ag']['id']);
-    assert_throws(ValidationException::class, $cerrar, 'sin folio Remedy no se cierra (la instalación envía a Remedy)', 'Remedy');
+    assert_throws(ValidationException::class, $cerrar, 'sin folio no se cierra (la instalación lo exige)', 'GLPI o Zammad');
     $t = $tickets->find((int) $s['ticket']);
-    $tickets->manage($t, $s['ag'], ['estado_id' => (string) $t['estado_id'], 'prioridad' => 'media', 'departamento_id' => '1', 'agente_asignado_id' => (string) $s['ag']['id'], 'folio_remedy' => ' WO0000014931785 ']);
+    $base = ['estado_id' => (string) $t['estado_id'], 'prioridad' => 'media', 'departamento_id' => '1', 'agente_asignado_id' => (string) $s['ag']['id']];
+    assert_throws(ValidationException::class, fn () => $tickets->manage($t, $s['ag'], $base + ['folio_remedy' => 'WO1', 'folio_sistema' => '']), 'folio nuevo sin sistema', 'GLPI o de Zammad');
+    assert_throws(ValidationException::class, fn () => $tickets->manage($t, $s['ag'], $base + ['folio_remedy' => 'WO1', 'folio_sistema' => 'remedy']), 'sistema inválido', 'inválido');
+    $tickets->manage($t, $s['ag'], $base + ['folio_remedy' => ' WO0000014931785 ', 'folio_sistema' => 'glpi']);
     assert_eq(scalar('SELECT folio_remedy FROM tickets WHERE id = ?', [$s['ticket']]), 'WO0000014931785', 'TI captura el folio cuando llega');
+    assert_eq(scalar('SELECT folio_sistema FROM tickets WHERE id = ?', [$s['ticket']]), 'glpi', 'de GLPI');
+    assert_eq((new FormatoService(test_pdo()))->datos((new FormatoService(test_pdo()))->find($id))['remedy'], 'WO0000014931785 (GLPI)', 'el formato lo muestra con su sistema');
+    $t = $tickets->find((int) $s['ticket']);
+    assert_eq($tickets->manage($t, $s['ag'], $base + ['folio_remedy' => 'WO0000014931785', 'folio_sistema' => 'zammad']), 1, 'cambiar solo el sistema es un cambio');
+    // Un folio anterior sin sistema se conserva al guardar otras cosas.
+    test_pdo()->prepare('UPDATE tickets SET folio_sistema = NULL WHERE id = ?')->execute([$s['ticket']]);
+    $t = $tickets->find((int) $s['ticket']);
+    assert_eq($tickets->manage($t, $s['ag'], ['prioridad' => 'alta'] + $base + ['folio_remedy' => 'WO0000014931785', 'folio_sistema' => '']), 1, 'el folio viejo no estorba');
     $cerrar();
     assert_eq((int) scalar('SELECT estado_id FROM tickets WHERE id = ?', [$s['ticket']]), $cerrado, 'ya se puede cerrar');
 }

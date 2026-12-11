@@ -37,7 +37,7 @@ final class FormatoService
     /** Etiquetas del formato vigente (editables en Gestión › Formatos). */
     public const ETIQUETAS = [
         'usuario' => 'Usuario Responsable', 'ficha' => 'Ficha', 'organismo' => 'Dirección/Organización', 'ext' => 'Ext.',
-        'subdireccion' => 'Subdirección:', 'gerencia' => 'Gerencia', 'ubicacion' => 'Ubicación Oficina', 'remedy' => 'Ticket Remedy',
+        'subdireccion' => 'Subdirección:', 'gerencia' => 'Gerencia', 'ubicacion' => 'Ubicación Oficina', 'remedy' => 'Ticket GLPI / Zammad',
         'tipo' => 'Tipo de Equipo', 'marca' => 'Marca', 'modelo' => 'Modelo', 'serie' => 'N° de Serie',
         'inventario' => 'Inventario PEMEX o Compañía propietaria', 'motivo' => 'Descripción del Motivo del Borrado', 'aplica' => 'Aplica',
     ];
@@ -406,6 +406,14 @@ final class FormatoService
         return array_values(array_filter(array_map(fn ($id): ?array => $this->find((int) $id), $stmt->fetchAll(PDO::FETCH_COLUMN))));
     }
 
+    /** Folio externo del ticket con su sistema: "12345 (GLPI)". */
+    private static function folioExterno(?array $t): string
+    {
+        $folio = (string) ($t['folio_remedy'] ?? '');
+        $sistema = TicketService::nombreSistemaFolio($t['folio_sistema'] ?? null);
+        return $folio !== '' && $sistema !== '' ? "{$folio} ({$sistema})" : $folio;
+    }
+
     /**
      * Datos del documento: congelados si ya se completó; si no, al momento.
      *
@@ -415,12 +423,12 @@ final class FormatoService
     public function datos(array $f): array
     {
         if (!empty($f['datos'])) {
-            // Lo firmado queda congelado; el folio de Remedy es del ticket y suele llegar después.
+            // Lo firmado queda congelado; el folio GLPI/Zammad es del ticket y suele llegar después.
             $congelado = (json_decode((string) $f['datos'], true) ?: []) + ['responsable_sugerido' => null];
             if ($f['ticket_id'] !== null) {
-                $q = $this->pdo->prepare('SELECT folio_remedy FROM tickets WHERE id = ?');
+                $q = $this->pdo->prepare('SELECT * FROM tickets WHERE id = ?');
                 $q->execute([(int) $f['ticket_id']]);
-                $congelado['remedy'] = (string) ($q->fetchColumn() ?: '');
+                $congelado['remedy'] = self::folioExterno($q->fetch() ?: null);
             }
             return $congelado;
         }
@@ -459,7 +467,7 @@ final class FormatoService
             'organismo' => (string) (($r['eps'] ?? '') !== '' ? $r['eps'] : ($c['organismo_omision'] ?? '')),
             'subdireccion' => (string) ($r['subdireccion'] ?? ''), 'gerencia' => (string) ($r['gerencia'] ?? ''),
             'ubicacion' => $ubicacion,
-            'remedy' => (string) ($t['folio_remedy'] ?? ''),
+            'remedy' => self::folioExterno($t ?: null),
             'tipo' => (string) ($r['tipo_componente'] ?? ''), 'marca' => (string) ($r['marca'] ?? ''), 'modelo' => (string) ($r['modelo'] ?? ''),
             'serie' => (string) ($r['serie'] ?? ''), 'inventario' => (string) (($r['inventario'] ?? '') !== '' ? $r['inventario'] : 'N/A'),
             'lugar' => (string) ($ciudad ?? ($c['lugar_omision'] ?? '')),

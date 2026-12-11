@@ -24,6 +24,7 @@ completo.
 | `2026-12-08_tarea_equipos_archivo.sql` | Equipos x Contrato | Tareas con datos del Excel | La lista de equipos de una tarea acepta series fuera del inventario y guarda los datos del archivo de cada una |
 | `2026-12-09_mesa_tickets.sql` | Tareas con datos del Excel | Mesa de Tickets | Clave corta por instalación, turno del día por instalación (KM45-DIC-10-007), canal, quién reporta y tomas fuera de turno |
 | `2026-12-10_recibe_correos.sql` | Mesa de Tickets | Correo del trabajador | Si el trabajador recibe o no correos de sus tickets (`usuarios.recibe_correos`) |
+| `2026-12-11_folio_sistema.sql` | Mesa de Tickets | Folio GLPI / Zammad | De qué sistema es el folio externo del ticket (`tickets.folio_sistema`) |
 
 ## Cómo aplicar una migración (phpMyAdmin en cPanel)
 

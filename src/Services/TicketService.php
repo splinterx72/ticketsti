@@ -643,12 +643,28 @@ final class TicketService
                 $errors[] = 'Categoría inválida.';
             }
         }
-        // Folio de Remedy: llega después; TI lo captura cuando lo tenga.
+        // Folio externo (GLPI o Zammad): llega después; TI lo captura cuando lo tenga.
         $remedy = (string) ($ticket['folio_remedy'] ?? '');
+        $conSistema = self::folioSistemaDisponible($this->pdo);
+        $sistemaActual = $conSistema ? (string) ($ticket['folio_sistema'] ?? '') : '';
+        $sistema = $sistemaActual;
         if (array_key_exists('folio_remedy', $in)) {
             $remedy = mb_strtoupper(trim((string) $in['folio_remedy']));
             if ($remedy !== '' && preg_match('/^[A-Z0-9-]{3,40}$/', $remedy) !== 1) {
-                $errors[] = 'El folio de Remedy solo admite letras, números y guiones (máximo 40).';
+                $errors[] = 'El folio solo admite letras, números y guiones (máximo 40).';
+            }
+        }
+        if ($conSistema) {
+            if (array_key_exists('folio_sistema', $in)) {
+                $sistema = strtolower(trim((string) $in['folio_sistema']));
+            }
+            if ($remedy === '') {
+                $sistema = '';
+            } elseif ($sistema !== '' && !isset(self::SISTEMAS_FOLIO[$sistema])) {
+                $errors[] = 'Sistema del folio inválido.';
+            } elseif ($sistema === '' && $remedy !== (string) ($ticket['folio_remedy'] ?? '')) {
+                // Un folio anterior (de Remedy) puede quedarse sin sistema; uno nuevo no.
+                $errors[] = 'Elige si el folio es de GLPI o de Zammad.';
             }
         }
         if ($errors === [] && (int) $estado['es_cierre'] === 1 && (int) $ticket['es_cierre'] === 0) {
@@ -656,7 +672,7 @@ final class TicketService
             if ($bloqueo !== null) {
                 $errors[] = $bloqueo;
             } elseif ($remedy === '' && (new Mail\CorreoAjustes($this->pdo))->exigeFolioRemedy($instTicket)) {
-                $errors[] = 'Captura el folio de Remedy antes de cerrar el ticket (esta instalación envía sus tickets a Remedy).';
+                $errors[] = 'Captura el folio de GLPI o Zammad antes de cerrar el ticket (esta instalación lo exige).';
             }
         }
         if ($errors !== []) {
@@ -664,8 +680,8 @@ final class TicketService
         }
 
         $cambios = [];
-        if ($remedy !== (string) ($ticket['folio_remedy'] ?? '')) {
-            $cambios[] = 'folio Remedy: ' . ($remedy !== '' ? $remedy : 'sin folio');
+        if ($remedy !== (string) ($ticket['folio_remedy'] ?? '') || $sistema !== $sistemaActual) {
+            $cambios[] = 'folio ' . (self::nombreSistemaFolio($sistema) !== '' ? self::nombreSistemaFolio($sistema) . ': ' : ': ') . ($remedy !== '' ? $remedy : 'sin folio');
         }
         if ($estadoId !== (int) $ticket['estado_id']) {
             $cambios[] = "estado: {$ticket['estado_nombre']} → {$estado['nombre']}";
@@ -704,6 +720,9 @@ final class TicketService
                 $this->pdo->prepare(
                     'UPDATE tickets SET instalacion_id = ?, reportada_ubicacion_fisica_id = NULL, reportada_nivel_id = NULL, reportada_ala = NULL WHERE id = ?'
                 )->execute([$instTicket, (int) $ticket['id']]);
+            }
+            if ($conSistema && $sistema !== $sistemaActual) {
+                $this->pdo->prepare('UPDATE tickets SET folio_sistema = ? WHERE id = ?')->execute([$sistema !== '' ? $sistema : null, (int) $ticket['id']]);
             }
             if ($categoriaNueva !== null) {
                 $this->pdo->prepare('UPDATE tickets SET categoria_id = ? WHERE id = ?')->execute([$categoriaNueva['id'], (int) $ticket['id']]);
@@ -935,6 +954,24 @@ final class TicketService
      * (el correo solo si es válido y nadie más lo usa; si no, se ignora).
      */
     /** ¿Ya existe la columna usuarios.recibe_correos (migración 2026-12-10)? */
+    /** Sistemas externos del folio del ticket. */
+    public const SISTEMAS_FOLIO = ['glpi' => 'GLPI', 'zammad' => 'Zammad'];
+
+    /** ¿Ya existe tickets.folio_sistema (migración 2026-12-11)? */
+    public static function folioSistemaDisponible(PDO $pdo): bool
+    {
+        static $hay = null;
+        return $hay ??= (int) $pdo->query(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tickets' AND COLUMN_NAME = 'folio_sistema'"
+        )->fetchColumn() === 1;
+    }
+
+    /** "GLPI", "Zammad" o "" (folios anteriores sin sistema). */
+    public static function nombreSistemaFolio(?string $sistema): string
+    {
+        return self::SISTEMAS_FOLIO[(string) $sistema] ?? '';
+    }
+
     public static function recibeCorreosDisponible(PDO $pdo): bool
     {
         static $hay = null;

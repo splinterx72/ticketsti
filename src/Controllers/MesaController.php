@@ -177,7 +177,8 @@ final class MesaController extends Controller
                 throw new ValidationException(['Escribe la solución (mínimo 5 caracteres).']);
             }
             $resuelto = Catalog::estadoIdPorNombre('Resuelto');
-            $svc->manage($t, Auth::user(), [
+            $folio = $this->input('folio_remedy') !== '' ? ['folio_sistema' => $this->input('folio_sistema')] : [];
+            $svc->manage($t, Auth::user(), $folio + [
                 'estado_id' => (string) $resuelto, 'prioridad' => (string) $t['prioridad'], 'departamento_id' => (string) $t['departamento_id'],
                 'agente_asignado_id' => (string) ($t['agente_asignado_id'] ?? Auth::id()), 'folio_remedy' => $this->input('folio_remedy') !== '' ? $this->input('folio_remedy') : (string) ($t['folio_remedy'] ?? ''),
             ]);

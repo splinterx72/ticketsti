@@ -295,6 +295,7 @@ CREATE TABLE tickets (
     agente_asignado_id INT UNSIGNED NULL,
     sugerido_agente_id INT UNSIGNED NULL,
     folio_remedy VARCHAR(40) NULL,
+    folio_sistema VARCHAR(10) NULL,
     categoria_id INT UNSIGNED NULL,
     turno VARCHAR(30) NULL,
     turno_fecha DATE NULL,

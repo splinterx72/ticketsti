@@ -216,7 +216,7 @@ final class TiController extends Controller
         }
 
         $input = [];
-        foreach (['estado_id', 'prioridad', 'departamento_id', 'agente_asignado_id', 'folio_remedy', 'categoria_id', 'instalacion_id'] as $k) {
+        foreach (['estado_id', 'prioridad', 'departamento_id', 'agente_asignado_id', 'folio_remedy', 'folio_sistema', 'categoria_id', 'instalacion_id'] as $k) {
             $input[$k] = $this->input($k);
         }
 

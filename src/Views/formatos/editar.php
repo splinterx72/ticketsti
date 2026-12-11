@@ -63,7 +63,7 @@ $campo = static function (string $name, string $label, string $valor): string {
                 <?php
                 $etq = isset($c['etiquetas']) ? \App\Services\FormatoService::etiquetas($c) : \App\Services\FormatoService::ETIQUETAS;
                 $nombres = ['usuario' => 'Usuario', 'ficha' => 'Ficha', 'organismo' => 'Dirección/Organización', 'ext' => 'Extensión', 'subdireccion' => 'Subdirección',
-                    'gerencia' => 'Gerencia', 'ubicacion' => 'Ubicación', 'remedy' => 'Ticket Remedy', 'tipo' => 'Tipo de equipo', 'marca' => 'Marca',
+                    'gerencia' => 'Gerencia', 'ubicacion' => 'Ubicación', 'remedy' => 'Ticket GLPI / Zammad', 'tipo' => 'Tipo de equipo', 'marca' => 'Marca',
                     'modelo' => 'Modelo', 'serie' => 'Serie', 'inventario' => 'Inventario', 'motivo' => 'Columna de motivos', 'aplica' => 'Columna "Aplica"'];
                 foreach ($nombres as $k => $label): ?>
                     <div class="col-sm-6">

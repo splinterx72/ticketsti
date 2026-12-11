@@ -249,7 +249,11 @@ $turnoTxt = static fn (array $t): string => $t['turno'] ?: $t['folio'];
                                 <?= csrf_field() ?>
                                 <input class="form-control form-control-sm" name="solucion" maxlength="3000" required placeholder="Solución (la ve el trabajador)" aria-label="Solución">
                                 <?php if ($exigeRemedy && (string) ($t['folio_remedy'] ?? '') === ''): ?>
-                                    <input class="form-control form-control-sm w-auto" name="folio_remedy" maxlength="30" required placeholder="Folio Remedy" aria-label="Folio Remedy">
+                                    <select class="form-select form-select-sm w-auto" name="folio_sistema" required aria-label="Sistema del folio">
+                                        <option value="">Sistema</option>
+                                        <?php foreach (\App\Services\TicketService::SISTEMAS_FOLIO as $k => $n): ?><option value="<?= e($k) ?>"><?= e($n) ?></option><?php endforeach; ?>
+                                    </select>
+                                    <input class="form-control form-control-sm w-auto" name="folio_remedy" maxlength="40" required placeholder="Folio" aria-label="Folio GLPI o Zammad">
                                 <?php endif; ?>
                                 <button class="btn btn-sm btn-outline-success text-nowrap" type="submit"><i class="bi bi-check2 me-1"></i>Resolver</button>
                             </form>

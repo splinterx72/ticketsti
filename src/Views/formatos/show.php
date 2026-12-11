@@ -127,7 +127,7 @@ $sugerido = $d['responsable_sugerido'] ?? null;
                         <input class="form-control font-monospace" id="inventario" name="inventario" maxlength="40" value="<?= e($d['inventario'] === 'N/A' ? '' : $d['inventario']) ?>" placeholder="N/A si no aplica">
                         <button class="btn btn-outline-primary" type="submit">Guardar</button>
                     </div>
-                    <div class="form-text">Se guarda en el equipo y aparecerá en sus próximos formatos. El folio de Remedy se captura en el ticket.</div>
+                    <div class="form-text">Se guarda en el equipo y aparecerá en sus próximos formatos. El folio de GLPI o Zammad se captura en el ticket.</div>
                 </div>
             </form>
 
