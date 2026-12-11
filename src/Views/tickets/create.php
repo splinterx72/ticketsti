@@ -10,7 +10,7 @@
  * @var array<string, string> $old
  * @var list<array{id: int, nombre: string, ficha: string, ver_todos: bool, hasta: ?string}> $jefes  quienes me autorizaron
  * @var array{id: int, nombre: string, ficha: string}|null $para  a nombre de quién (null = yo)
- * @var bool $supervisa  supervisor/coordinador/admin: puede levantar por trabajadores de sus instalaciones
+ * @var bool $supervisa  todo TI: puede levantar a nombre de cualquier trabajador
  * @var list<array{id: int, nombre: string, descripcion: ?string}> $categorias
  * @var array<string, string> $tiposTi  tipos que solo TI usa en sus propios tickets (varios equipos)
  * @var list<array<string, mixed>> $misTareas  asignaciones abiertas del agente (para sumar el ticket a su avance)
@@ -59,7 +59,7 @@ if ($hasOld) {
             <div class="w-100 small text-body-secondary">
                 <i class="bi bi-info-circle me-1"></i><?= $para !== null
                     ? 'Se muestran los equipos y la ubicación de <strong>' . e($para['nombre']) . '</strong>. El ticket quedará a su nombre, indicando que tú lo levantaste, y a los dos les llegarán los avisos.'
-                    : 'Como supervisor puedes levantarlo a nombre de cualquier trabajador de tus instalaciones (por su ubicación o sus equipos).' ?>
+                    : 'Como TI puedes levantarlo a nombre de cualquier trabajador (escribe su ficha).' ?>
             </div>
         </div>
     </form>

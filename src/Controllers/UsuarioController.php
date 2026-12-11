@@ -217,6 +217,20 @@ final class UsuarioController extends Controller
         redirect('/ti/usuarios/' . $id);
     }
 
+    /** Admin TI: nombre de una cuenta de administración o de prueba. */
+    public function changeName(int $id): void
+    {
+        $this->requireRole(['admin_ti']);
+        $this->verifyCsrf();
+        try {
+            (new CuentaService(Database::getInstance()))->cambiarNombre($id, $this->input('nombre'), Auth::user());
+            Session::flash('success', 'Nombre actualizado.');
+        } catch (ValidationException $e) {
+            Session::flash('danger', implode(' ', $e->errors()));
+        }
+        redirect('/ti/usuarios/' . $id);
+    }
+
     /** Formulario: crear cuenta de administración o de prueba. */
     public function create(): void
     {

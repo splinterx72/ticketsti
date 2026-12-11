@@ -17,13 +17,25 @@ $sel = $old !== [] ? [
 <div class="row g-4">
     <div class="col-lg-7">
         <div class="card border-0 shadow-sm mb-4">
-            <div class="card-header bg-white fw-semibold">Datos del GECA</div>
+            <div class="card-header bg-white fw-semibold"><?= ($cuenta['tipo_cuenta'] ?? 'geca') === 'geca' ? 'Datos del GECA' : 'Datos de la cuenta' ?></div>
+            <?php if (($cuenta['tipo_cuenta'] ?? 'geca') !== 'geca'): ?>
+                <form method="post" action="<?= e(url('/cuenta/nombre')) ?>" class="card-body pb-0 d-flex flex-wrap gap-2 align-items-end">
+                    <?= csrf_field() ?>
+                    <div class="flex-grow-1">
+                        <label class="form-label small fw-semibold mb-1" for="cuenta_nombre">Nombre que se muestra</label>
+                        <input class="form-control form-control-sm" id="cuenta_nombre" name="nombre" maxlength="150" required value="<?= e($cuenta['nombre']) ?>">
+                    </div>
+                    <button class="btn btn-sm btn-outline-primary" type="submit">Cambiar nombre</button>
+                </form>
+            <?php endif; ?>
             <dl class="card-body small mb-0 detail-list">
                 <dt>Nombre</dt><dd><?= e($cuenta['nombre']) ?></dd>
                 <dt>Ficha</dt><dd class="font-monospace"><?= e($cuenta['ficha']) ?></dd>
                 <dt>Jefe inmediato</dt><dd><?= e($cuenta['jefe_nombre'] ?? '—') ?></dd>
             </dl>
+            <?php if (($cuenta['tipo_cuenta'] ?? 'geca') === 'geca'): ?>
             <div class="card-footer bg-white small text-body-secondary">Estos datos se actualizan con la carga semanal del GECA.</div>
+            <?php endif; ?>
         </div>
 
         <form method="post" action="<?= e(url('/cuenta')) ?>" class="card border-0 shadow-sm" novalidate>

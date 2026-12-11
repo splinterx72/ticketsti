@@ -211,6 +211,7 @@ if (!$installMode) {
     $router->post('/ti/usuarios/{id}/delegaciones', [DelegacionController::class, 'storeFor']);
     $router->post('/cuenta', [CuentaController::class, 'update']);
     $router->post('/cuenta/password', [CuentaController::class, 'password']);
+    $router->post('/cuenta/nombre', [CuentaController::class, 'nombre']);
 
     // Inventario y garantías (TI).
     $router->get('/ti/equipos', [InventarioController::class, 'index']);
@@ -233,6 +234,7 @@ if (!$installMode) {
     $router->post('/ti/usuarios/nueva', [UsuarioController::class, 'store']);
     $router->get('/ti/usuarios/{id}', [UsuarioController::class, 'show']);
     $router->post('/ti/usuarios/{id}/tipo', [UsuarioController::class, 'changeType']);
+    $router->post('/ti/usuarios/{id}/nombre', [UsuarioController::class, 'changeName']);
     $router->post('/ti/usuarios/correo-prueba', [UsuarioController::class, 'testMail']);
     $router->post('/ti/usuarios/{id}', [UsuarioController::class, 'update']);
     $router->post('/ti/usuarios/{id}/restablecer', [UsuarioController::class, 'resetPassword']);

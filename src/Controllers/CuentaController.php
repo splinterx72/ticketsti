@@ -24,7 +24,7 @@ final class CuentaController extends Controller
     {
         $this->requireLogin();
         $stmt = Database::getInstance()->prepare(
-            'SELECT ficha, nombre, jefe_nombre, email, telefono_ext, celular, rol,
+            'SELECT ficha, nombre, tipo_cuenta, jefe_nombre, email, telefono_ext, celular, rol,
                     habitual_ubicacion_fisica_id AS ubicacion_fisica_id, habitual_nivel_id AS nivel_id,
                     habitual_ala AS ala, habitual_referencia AS referencia
                FROM usuarios WHERE id = ?'
@@ -104,6 +104,20 @@ final class CuentaController extends Controller
             Session::flash($error === null ? 'info' : 'danger', $error ?? "Datos guardados. Para cambiar tu correo, abre el enlace que enviamos a {$email}; mientras tanto seguimos usando {$user['email']}.");
         } else {
             Session::flash('success', 'Datos actualizados.');
+        }
+        redirect('/cuenta');
+    }
+
+    /** Cuentas de administración o de prueba: cambiar su propio nombre. */
+    public function nombre(): void
+    {
+        $this->requireLogin();
+        $this->verifyCsrf();
+        try {
+            (new \App\Services\CuentaService(Database::getInstance()))->cambiarNombre((int) Auth::id(), $this->input('nombre'), Auth::user());
+            Session::flash('success', 'Nombre actualizado.');
+        } catch (ValidationException $e) {
+            Session::flash('danger', implode(' ', $e->errors()));
         }
         redirect('/cuenta');
     }

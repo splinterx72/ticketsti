@@ -15,6 +15,10 @@ $current = \App\Core\Router::currentPath((string) ($_SERVER['REQUEST_URI'] ?? '/
 $isActive = static fn (string $prefix): string =>
     ($prefix === '/' ? $current === '/' : str_starts_with($current, $prefix)) ? ' active' : '';
 $rolLabel = \App\Core\Roles::LABELS;
+// Distintivo del tipo de usuario en sesión (color + ícono + texto).
+$rolIcono = ['admin_ti' => 'bi-shield-lock-fill', 'coordinador' => 'bi-diagram-3-fill', 'supervisor' => 'bi-person-badge-fill',
+             'agente_ti' => 'bi-tools', 'usuario' => 'bi-person-fill'];
+$tipoCuenta = (string) ($authUser['tipo_cuenta'] ?? 'geca');
 ?>
 <!doctype html>
 <html lang="es-MX">
@@ -152,10 +156,11 @@ $rolLabel = \App\Core\Roles::LABELS;
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle text-truncate<?= $isActive('/cuenta') ?>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false" style="max-width: 18rem;">
                             <i class="bi bi-person-circle me-1"></i><?= e($authUser['nombre']) ?>
-                            <span class="badge text-bg-light ms-1"><?= e($rolLabel[$rol] ?? $rol) ?></span>
+                            <span class="badge rol-badge rol-<?= e($rol) ?> ms-1" title="Tipo de usuario en sesión"><i class="bi <?= e($rolIcono[$rol] ?? 'bi-person-fill') ?> me-1" aria-hidden="true"></i><?= e($rolLabel[$rol] ?? $rol) ?></span>
+                            <?php if ($tipoCuenta === 'prueba'): ?><span class="badge rol-badge rol-prueba ms-1">Prueba</span><?php endif; ?>
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end">
-                            <li><span class="dropdown-item-text small text-body-secondary">Ficha <?= e($authUser['ficha']) ?></span></li>
+                            <li><span class="dropdown-item-text small text-body-secondary">Ficha <?= e($authUser['ficha']) ?> · <?= e($rolLabel[$rol] ?? $rol) ?><?= $tipoCuenta !== 'geca' ? ' · cuenta de ' . e($tipoCuenta === 'prueba' ? 'prueba' : 'administración') : '' ?></span></li>
                             <li><a class="dropdown-item" href="<?= e(url('/cuenta')) ?>"><i class="bi bi-person-gear me-2"></i>Mi cuenta</a></li>
                             <?php if (modulo('garantias')): ?>
                                 <li><a class="dropdown-item" href="<?= e(url('/garantias')) ?>"><i class="bi bi-shield-check me-2"></i>Mis garantías</a></li>

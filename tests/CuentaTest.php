@@ -62,3 +62,20 @@ function test_crear_cuenta_valida_datos(): void
     assert_throws(ValidationException::class, fn () => $svc->crear(cuenta_form(['ficha' => 'OTRA-3', 'email' => 'z@pemex.com', 'tipo_cuenta' => 'geca']), $admin), 'solo administración o prueba', 'tipo');
     assert_throws(ValidationException::class, fn () => $svc->crear(cuenta_form(['ficha' => 'OTRA-4', 'email' => 'w@pemex.com']), usuario('SUP', 'supervisor')), 'solo el Admin TI crea cuentas');
 }
+
+function test_nombre_de_cuentas_de_administracion_y_prueba(): void
+{
+    $pdo = test_pdo();
+    $svc = new \App\Services\CuentaService($pdo);
+    $admin = usuario('ADM1', 'admin_ti');
+    $ag = usuario('AGN1', 'agente_ti');
+    $geca = usuario('GEC1');
+    $adm = insert('usuarios', ['ficha' => 'ADMIN-TI', 'nombre' => 'Admin de pruebas', 'rol' => 'admin_ti', 'tipo_cuenta' => 'administracion', 'registrado' => 1, 'activo' => 1]);
+    $svc->cambiarNombre($adm, '  Administrador   TI ', $admin);
+    assert_eq(scalar('SELECT nombre FROM usuarios WHERE id = ?', [$adm]), 'Administrador TI', 'el Admin TI lo cambia (espacios limpios)');
+    $svc->cambiarNombre($adm, 'Mesa TI', ['id' => $adm, 'rol' => 'admin_ti']);
+    assert_eq(scalar('SELECT nombre FROM usuarios WHERE id = ?', [$adm]), 'Mesa TI', 'la propia cuenta lo cambia');
+    assert_throws(\App\Core\ValidationException::class, fn () => $svc->cambiarNombre($adm, 'Otro nombre', $ag), 'un agente no');
+    assert_throws(\App\Core\ValidationException::class, fn () => $svc->cambiarNombre($geca['id'], 'Otro nombre', $admin), 'las del GECA no');
+    assert_throws(\App\Core\ValidationException::class, fn () => $svc->cambiarNombre($adm, 'ab', $admin), 'muy corto no');
+}

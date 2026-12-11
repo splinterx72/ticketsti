@@ -349,3 +349,12 @@ html:has(.installer-bg) { background: #0a4f62; }
 .navbar .nav-mesa { background: rgba(255, 255, 255, .14); border-radius: .5rem; font-weight: 600; }
 .navbar .nav-mesa.active, .navbar .nav-mesa:hover { background: rgba(255, 255, 255, .24); }
 .turno { font-family: var(--mesa-font-condensed); font-weight: 700; letter-spacing: .02em; }
+
+/* Distintivo del tipo de usuario en sesión (encabezado) */
+.rol-badge { font-weight: 600; letter-spacing: .02em; border: 1px solid rgba(255,255,255,.55); }
+.rol-badge.rol-admin_ti { background: #dc3c3d; color: #fff; }
+.rol-badge.rol-coordinador { background: #7b3fb5; color: #fff; }
+.rol-badge.rol-supervisor { background: #f47230; color: #fff; }
+.rol-badge.rol-agente_ti { background: #fbb315; color: #212529; }
+.rol-badge.rol-usuario { background: #fff; color: #0b5d73; }
+.rol-badge.rol-prueba { background: #212529; color: #fbb315; }

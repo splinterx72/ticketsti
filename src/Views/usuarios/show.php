@@ -79,6 +79,14 @@ $vigentes = array_values(array_filter($f['equipos'], static fn (array $e): bool 
                         </select>
                         <button type="submit" class="btn btn-sm btn-outline-primary">Guardar</button>
                     </form>
+                    <?php if ($u['tipo_cuenta'] !== 'geca'): ?>
+                        <form method="post" action="<?= e(url('/ti/usuarios/' . (int) $u['id'] . '/nombre')) ?>" class="d-flex flex-wrap gap-2 align-items-center mb-3">
+                            <?= csrf_field() ?>
+                            <label class="text-body-secondary" for="u_nombre">Nombre</label>
+                            <input class="form-control form-control-sm w-auto flex-grow-1" id="u_nombre" name="nombre" maxlength="150" required value="<?= e($u['nombre']) ?>">
+                            <button type="submit" class="btn btn-sm btn-outline-primary">Cambiar nombre</button>
+                        </form>
+                    <?php endif; ?>
                     <form method="post" action="<?= e(url('/ti/usuarios/' . (int) $u['id'] . '/tipo')) ?>" class="d-flex flex-wrap gap-2 align-items-center mb-2">
                         <?= csrf_field() ?>
                         <label class="text-body-secondary" for="tipo_cuenta">Tipo de cuenta</label>

@@ -93,7 +93,7 @@ final class TicketController extends Controller
         // ¿Para quién? Yo, un jefe que me autorizó (delegación) o, si superviso,
         // un trabajador de mis instalaciones (por ficha).
         $jefes = (new \App\Services\DelegacionService($pdo))->jefesDe((int) $user['id']);
-        $supervisa = Auth::hasRole(Roles::SUPERVISION);
+        $supervisa = Auth::hasRole(Roles::TI);
         $para = null;
         $paraId = (int) ($_GET['para'] ?? 0);
         $ficha = strtoupper(trim((string) ($_GET['ficha'] ?? '')));
@@ -113,7 +113,7 @@ final class TicketController extends Controller
         }
         if ($para === null && $paraId > 0 && $paraId !== (int) $user['id'] && $supervisa) {
             if (!(new \App\Services\Alcance($pdo))->puedeLevantarPara($user, $paraId)) {
-                Session::flash('danger', 'Ese trabajador no es de tus instalaciones (ni por su ubicación ni por sus equipos).');
+                Session::flash('danger', 'Ese trabajador no existe o está inactivo.');
                 redirect('/tickets/nuevo');
             }
             $stmt = $pdo->prepare('SELECT id, nombre, ficha FROM usuarios WHERE id = ?');

@@ -92,6 +92,32 @@ final class CuentaService
         $this->pdo->prepare('UPDATE usuarios SET tipo_cuenta = ? WHERE id = ?')->execute([$tipo, $id]);
     }
 
+    /**
+     * Cambia el nombre de una cuenta de administración o de prueba (las del
+     * GECA lo reciben de la carga semanal). Lo hace el Admin TI en la ficha o
+     * la propia cuenta desde Mi cuenta.
+     */
+    public function cambiarNombre(int $id, string $nombre, array $actor): void
+    {
+        $nombre = trim((string) preg_replace('/\s+/u', ' ', $nombre));
+        if (mb_strlen($nombre) < 3 || mb_strlen($nombre) > 150) {
+            throw new ValidationException(['El nombre debe tener entre 3 y 150 caracteres.']);
+        }
+        $st = $this->pdo->prepare('SELECT tipo_cuenta FROM usuarios WHERE id = ?');
+        $st->execute([$id]);
+        $tipo = $st->fetchColumn();
+        if ($tipo === false) {
+            throw new ValidationException(['La cuenta no existe.']);
+        }
+        if ($tipo === 'geca') {
+            throw new ValidationException(['El nombre de las cuentas del GECA lo pone la carga semanal; no se cambia aquí.']);
+        }
+        if (($actor['rol'] ?? '') !== 'admin_ti' && (int) ($actor['id'] ?? 0) !== $id) {
+            throw new ValidationException(['Solo el Admin TI o la propia cuenta cambian el nombre.']);
+        }
+        $this->pdo->prepare('UPDATE usuarios SET nombre = ? WHERE id = ?')->execute([$nombre, $id]);
+    }
+
     private function existe(string $campo, string $valor): bool
     {
         $stmt = $this->pdo->prepare($campo === 'ficha' ? 'SELECT 1 FROM usuarios WHERE ficha = ?' : 'SELECT 1 FROM usuarios WHERE email = ?');

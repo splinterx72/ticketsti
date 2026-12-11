@@ -174,8 +174,9 @@ function test_supervisor_levanta_tickets_por_trabajadores_de_sus_instalaciones()
 
     assert_true($alc->puedeLevantarPara($sup, $deKm['id']), 'trabajador ubicado en su instalación');
     assert_true($alc->puedeLevantarPara($sup, $porEquipo['id']), 'por su equipo en la instalación');
-    assert_true(!$alc->puedeLevantarPara($sup, $deLaguna['id']), 'de otra instalación no');
-    assert_true(!$alc->puedeLevantarPara(agente_ti_simple(), $deKm['id']), 'un agente no');
+    assert_true($alc->puedeLevantarPara($sup, $deLaguna['id']), 'de otra instalación también');
+    assert_true($alc->puedeLevantarPara(agente_ti_simple(), $deKm['id']), 'un agente también');
+    assert_true(!$alc->puedeLevantarPara(usuario('NOTI1'), $deKm['id']), 'un trabajador no');
 
     $r = (new \App\Services\TicketService($pdo))->create($sup, ticket_form([
         'para_usuario_id' => (string) $deKm['id'],
