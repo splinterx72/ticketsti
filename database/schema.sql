@@ -288,7 +288,7 @@ INSERT INTO sla_prioridades (prioridad, horas_respuesta, horas_resolucion) VALUE
 CREATE TABLE tickets (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     folio VARCHAR(25) NOT NULL UNIQUE,
-    tipo_ticket ENUM('incidencia', 'solicitud', 'actualizacion_ubicacion', 'garantia', 'formateo', 'tarea', 'actualizaciones', 'levantamiento', 'instruccion', 'formateos', 'bajas', 'altas') NOT NULL DEFAULT 'incidencia',
+    tipo_ticket ENUM('incidencia', 'solicitud', 'actualizacion_ubicacion', 'garantia', 'formateo', 'tarea', 'actualizaciones', 'levantamiento', 'instruccion', 'formateos', 'bajas', 'altas', 'reasignacion') NOT NULL DEFAULT 'incidencia',
     titulo VARCHAR(180) NOT NULL,
     descripcion TEXT NOT NULL,
     prioridad ENUM('baja', 'media', 'alta', 'critica') NOT NULL DEFAULT 'media',
@@ -356,6 +356,54 @@ CREATE TABLE mesa_turnos (
     ultimo SMALLINT UNSIGNED NOT NULL DEFAULT 0,
     PRIMARY KEY (instalacion_id, fecha),
     CONSTRAINT fk_mturno_instalacion FOREIGN KEY (instalacion_id) REFERENCES instalaciones(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Reasignación de equipo: etapas del ticket tipo reasignacion (autorización del jefe por enlace, formulario, GECA).
+CREATE TABLE reasignaciones (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    ticket_id INT UNSIGNED NOT NULL,
+    etapa ENUM('solicitado', 'esperando_jefe', 'autorizado', 'rechazado', 'formulario_enviado', 'verificado', 'capturado_geca', 'aceptado_geca') NOT NULL DEFAULT 'solicitado',
+    equipo_id INT UNSIGNED NULL,
+    serie VARCHAR(60) NULL,
+    usuario_anterior_id INT UNSIGNED NULL,
+    nuevo_usuario_id INT UNSIGNED NOT NULL,
+    jefe_id INT UNSIGNED NULL,
+    jefe_ficha VARCHAR(20) NULL,
+    jefe_nombre VARCHAR(150) NULL,
+    jefe_email VARCHAR(150) NULL,
+    motivo TEXT NULL,
+    token_hash CHAR(64) NULL,
+    token_expira DATETIME NULL,
+    solicitado_jefe_en DATETIME NULL,
+    solicitado_por INT UNSIGNED NULL,
+    recordatorios TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    respuesta ENUM('autorizado', 'rechazado') NULL,
+    respuesta_motivo VARCHAR(500) NULL,
+    respondido_en DATETIME NULL,
+    respondido_ip VARCHAR(45) NULL,
+    formulario_enviado_en DATETIME NULL,
+    formulario_por INT UNSIGNED NULL,
+    verificado_en DATETIME NULL,
+    verificado_por INT UNSIGNED NULL,
+    folio_geca VARCHAR(40) NULL,
+    capturado_en DATETIME NULL,
+    capturado_por INT UNSIGNED NULL,
+    aceptado_en DATETIME NULL,
+    creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    actualizado_en TIMESTAMP NULL ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_reasig_ticket (ticket_id),
+    UNIQUE KEY uk_reasig_token (token_hash),
+    INDEX idx_reasig_etapa (etapa),
+    INDEX idx_reasig_equipo (equipo_id),
+    CONSTRAINT fk_reasig_ticket FOREIGN KEY (ticket_id) REFERENCES tickets(id) ON DELETE CASCADE,
+    CONSTRAINT fk_reasig_equipo FOREIGN KEY (equipo_id) REFERENCES equipos(id) ON DELETE SET NULL,
+    CONSTRAINT fk_reasig_anterior FOREIGN KEY (usuario_anterior_id) REFERENCES usuarios(id) ON DELETE SET NULL,
+    CONSTRAINT fk_reasig_nuevo FOREIGN KEY (nuevo_usuario_id) REFERENCES usuarios(id),
+    CONSTRAINT fk_reasig_jefe FOREIGN KEY (jefe_id) REFERENCES usuarios(id) ON DELETE SET NULL,
+    CONSTRAINT fk_reasig_solicito FOREIGN KEY (solicitado_por) REFERENCES usuarios(id) ON DELETE SET NULL,
+    CONSTRAINT fk_reasig_formulario FOREIGN KEY (formulario_por) REFERENCES usuarios(id) ON DELETE SET NULL,
+    CONSTRAINT fk_reasig_verifico FOREIGN KEY (verificado_por) REFERENCES usuarios(id) ON DELETE SET NULL,
+    CONSTRAINT fk_reasig_capturo FOREIGN KEY (capturado_por) REFERENCES usuarios(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE comentarios (
@@ -783,6 +831,7 @@ CREATE TABLE ajustes (
 -- Plantillas de correos comunes que TI envía a los trabajadores.
 CREATE TABLE plantillas_correo (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    clave VARCHAR(40) NULL UNIQUE,
     nombre VARCHAR(100) NOT NULL UNIQUE,
     asunto VARCHAR(180) NOT NULL,
     cuerpo TEXT NOT NULL,
@@ -949,3 +998,7 @@ INSERT INTO plantillas_correo (nombre, asunto, cuerpo) VALUES
 ('Mantenimiento programado', 'Mantenimiento programado a tu equipo', 'Hola {nombre}:\n\nTe avisamos que realizaremos mantenimiento a tu equipo. Por favor guarda tu información y deja el equipo encendido.\n\nAtentamente,\n{agente}\nMesa de Ayuda TI'),
 ('Confirmar solución', '[{folio}] ¿Quedó resuelto tu ticket?', 'Hola {nombre}:\n\nAtendimos tu ticket {folio} "{titulo}". Por favor confírmanos si quedó resuelto respondiendo desde el sistema.\n\nAtentamente,\n{agente}\nMesa de Ayuda TI'),
 ('Doble autenticación', 'Necesitamos comunicarnos contigo', 'Hola {nombre}:\n\nPara continuar con tu atención necesitamos que nos dictes el código de doble autenticación que aparece en tu pantalla. Te llamaremos a tu extensión o celular; si prefieres, comunícate con {agente}.\n\nMesa de Ayuda TI');
+
+INSERT INTO plantillas_correo (clave, nombre, asunto, cuerpo) VALUES
+('reasignacion_jefe', 'Reasignación de equipo: autorización del jefe', '[{folio}] Autorización para asignar equipo a {usuario}', 'Buen día {jefe}:\n\nRecibimos la solicitud {folio} para asignar un equipo de cómputo a {usuario} (ficha {ficha_usuario}).\n\nMotivo: {motivo}\n\nPor favor indíquenos si autoriza la asignación con los botones de este correo. El agente {agente} dará seguimiento.\n\nAtentamente,\n{supervisor}\nSoporte TI'),
+('reasignacion_usuario', 'Reasignación de equipo: formulario del usuario', '[{folio}] Datos para el resguardo de tu equipo', 'Buen día {usuario}:\n\nSoy {agente} de TI.\n\nPara completar el resguardo del equipo que se le asignará, le pido amablemente llenar el formulario con sus datos (ficha, nombre, extensión, ubicación, departamento y piso) y los de su jefe inmediato (ficha, nombre, extensión y ubicación/piso):\n\n{formulario}\n\nDespués recibirá en el GECA la propuesta de resguardo para aceptarla.\n\nGracias.\n¡Saludos cordiales!');

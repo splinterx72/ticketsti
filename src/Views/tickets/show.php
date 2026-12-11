@@ -46,6 +46,9 @@ $monitor = match ($t['componente_afectado']) {
 
 <div class="row g-4">
     <div class="col-lg-8">
+        <?php if (!empty($reasig)): ?>
+            <?= partial('reasignacion_panel', ['r' => $reasig, 'ticketId' => (int) $t['id'], 'esTi' => $esTi, 'cerrado' => $cerrado ?? ((int) $t['es_cierre'] === 1), 'old' => $old ?? []]) ?>
+        <?php endif; ?>
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-body">
                 <div class="small text-body-secondary mb-2">

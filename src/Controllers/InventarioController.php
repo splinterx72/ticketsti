@@ -153,6 +153,7 @@ final class InventarioController extends Controller
 
         $this->view('inventario/show', [
             'title'     => 'Equipo ' . $equipo['serie'],
+            'reasignaciones' => \App\Services\ReasignacionService::disponible($pdo) ? (new \App\Services\ReasignacionService($pdo))->historialEquipo($id) : [],
             'equipo'    => $equipo,
             'garantias' => (new GarantiaService($pdo))->deEquipo($id),
             'tickets'   => (new TicketService($pdo))->historialEquipo($id, Auth::user()),

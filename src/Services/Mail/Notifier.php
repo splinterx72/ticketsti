@@ -491,12 +491,12 @@ final class Notifier
     /**
      * @param array<string, string> $datos
      */
-    private static function queue(string $to, string $subject, string $title, string $intro, array $datos, string $url, string $cta): void
+    private static function queue(string $to, string $subject, string $title, string $intro, array $datos, string $url, string $cta, array $botones = []): void
     {
         if (Mailer::cleanAddress($to) === '' || !self::mailer()->enabled()) {
             return;
         }
-        [$text, $html, $inline] = self::render($title, $intro, $datos, $url, $cta);
+        [$text, $html, $inline] = self::render($title, $intro, $datos, $url, $cta, $botones);
         self::$queue[] = ['to' => $to, 'subject' => $subject, 'text' => $text, 'html' => $html, 'inline' => $inline];
 
         if (!self::$registered) {
@@ -622,18 +622,43 @@ final class Notifier
     }
 
     /**
+     * Correo con datos y varios botones (p. ej. "Autorizo" / "No autorizo").
+     *
      * @param array<string, string> $datos
+     * @param list<array{texto: string, url: string, color?: string}> $botones
+     */
+    public static function conBotones(string $to, string $asunto, string $titulo, string $intro, array $datos, array $botones, ?int $ticketId = null): void
+    {
+        self::$instalacion = null;
+        if ($ticketId !== null) {
+            $st = Database::getInstance()->prepare('SELECT instalacion_id FROM tickets WHERE id = ?');
+            $st->execute([$ticketId]);
+            $inst = $st->fetchColumn();
+            self::$instalacion = $inst !== false && $inst !== null ? (int) $inst : null;
+        }
+        self::queue($to, $asunto, $titulo, $intro, $datos, self::baseUrl(), '', $botones);
+    }
+
+    /**
+     * @param array<string, string> $datos
+     * @param list<array{texto: string, url: string, color?: string}> $botones
      * @return array{0: string, 1: string, 2: list<array{cid: string, path: string, mime: string}>}
      */
-    private static function render(string $title, string $intro, array $datos, string $url, string $cta): array
+    private static function render(string $title, string $intro, array $datos, string $url, string $cta, array $botones = []): array
     {
+        // Sin botones propios: uno solo con $cta → $url.
+        $botones = $botones !== [] ? $botones : [['texto' => $cta, 'url' => $url, 'color' => '#0d6efd']];
         $app = (string) config('app.name', 'Mesa de Ayuda TI');
 
         $text = $title . "\n\n" . $intro . "\n\n";
         foreach ($datos as $k => $v) {
             $text .= $k . ': ' . $v . "\n";
         }
-        $text .= "\n{$cta}: {$url}\n\n— {$app}\nEste es un aviso automático; no respondas a este correo.\n";
+        $text .= "\n";
+        foreach ($botones as $b) {
+            $text .= $b['texto'] . ': ' . $b['url'] . "\n";
+        }
+        $text .= "\n— {$app}\nEste es un aviso automático; no respondas a este correo.\n";
 
         $h = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $rows = '';
@@ -652,7 +677,8 @@ final class Notifier
             . '<h1 style="margin:0 0 12px;font-size:20px;color:#212529">' . $h($title) . '</h1>'
             . '<p style="margin:0 0 16px;color:#495057;line-height:1.5">' . nl2br($h($intro)) . '</p>'
             . ($rows !== '' ? '<table role="presentation" cellpadding="0" cellspacing="0" style="font-size:14px;margin-bottom:20px">' . $rows . '</table>' : '')
-            . '<a href="' . $h($url) . '" style="display:inline-block;background:#0d6efd;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">' . $h($cta) . '</a>'
+            . implode(' ', array_map(static fn (array $b): string => '<a href="' . $h($b['url']) . '" style="display:inline-block;background:' . $h($b['color'] ?? '#0d6efd')
+                . ';color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600;margin:0 8px 8px 0">' . $h($b['texto']) . '</a>', $botones))
             . '</td></tr>'
             . '<tr><td style="padding:12px 24px;background:#f8f9fa;color:#6c757d;font-size:12px">Aviso automático; no respondas a este correo.</td></tr>'
             . '</table></td></tr></table></body></html>';
@@ -940,6 +966,12 @@ final class Notifier
     private static function ticketUrl(int $id): string
     {
         return self::baseUrl() . '/tickets/' . $id;
+    }
+
+    /** Dirección absoluta de una ruta de la app (para enlaces en correos). */
+    public static function url(string $ruta): string
+    {
+        return self::baseUrl() . '/' . ltrim($ruta, '/');
     }
 
     private static function baseUrl(): string

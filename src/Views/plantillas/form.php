@@ -23,7 +23,11 @@ $accion = $p['id'] === null ? '/ti/plantillas' : '/ti/plantillas/' . (int) $p['i
         <div class="mb-3">
             <label class="form-label fw-semibold" for="cuerpo">Mensaje</label>
             <textarea class="form-control" id="cuerpo" name="cuerpo" rows="9" maxlength="5000" required><?= e($v('cuerpo')) ?></textarea>
+            <?php if (!empty($p['clave'] ?? null)): ?>
+                <div class="form-text">Plantilla del proceso de <strong>reasignación de equipo</strong>. Variables: <code>{usuario}</code> <code>{ficha_usuario}</code> <code>{jefe}</code> <code>{serie}</code> <code>{motivo}</code> <code>{agente}</code> <code>{supervisor}</code> <code>{formulario}</code> (enlace del Forms) <code>{folio}</code> <code>{fecha}</code>.</div>
+            <?php else: ?>
             <div class="form-text">Variables: <?php foreach (\App\Services\PlantillaService::VARIABLES as $var => $d): ?><code title="<?= e($d) ?>"><?= e($var) ?></code> <?php endforeach; ?></div>
+            <?php endif; ?>
         </div>
         <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" role="switch" id="activa" name="activa" value="1" <?= $activa ? 'checked' : '' ?>>

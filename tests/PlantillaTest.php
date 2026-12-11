@@ -9,7 +9,8 @@ use App\Services\PlantillaService;
 function test_plantillas_semilla_y_alta_con_validacion(): void
 {
     $svc = new PlantillaService(test_pdo());
-    assert_eq(count($svc->todas()), 3, 'tres plantillas de ejemplo');
+    assert_eq(count($svc->todas()), 5, 'tres de ejemplo + dos de reasignación');
+    assert_eq(count($svc->todas(true)), 3, 'para enviar a mano no salen las de reasignación');
     $sup = usuario('SUP', 'supervisor');
     $id = $svc->guardar(null, ['nombre' => 'Cambio de equipo', 'asunto' => 'Tu equipo nuevo', 'cuerpo' => 'Hola {nombre}, tu equipo está listo.', 'activa' => '1'], $sup);
     assert_eq($svc->find($id)['asunto'] ?? null, 'Tu equipo nuevo', 'se guardó');

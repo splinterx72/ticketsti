@@ -164,7 +164,8 @@ final class TicketController extends Controller
             'supervisa'   => $supervisa,
             'para'        => $para,
             'contacto'    => $para !== null && Auth::hasRole(Roles::TI) ? $service->contactoDe((int) $para['id']) : null,
-            'tipos'       => array_intersect_key(Catalog::TIPOS, array_flip(Catalog::TIPOS_USUARIO)),
+            'tipos'       => array_intersect_key(Catalog::TIPOS, array_flip(array_diff(Catalog::TIPOS_USUARIO,
+                \App\Services\ReasignacionService::disponible(Database::getInstance()) ? [] : ['reasignacion']))),
             'prioridades' => Auth::hasRole(Roles::TI)
                 ? Catalog::PRIORIDADES
                 : array_intersect_key(Catalog::PRIORIDADES, array_flip(Catalog::PRIORIDADES_USUARIO)),
@@ -335,8 +336,26 @@ final class TicketController extends Controller
         }
 
         [$instGestion, $agentes, $instElegida] = $esTi ? self::asignablesDe($ticket) : [[], [], 0];
+        $reasig = null;
+        if ($ticket['tipo_ticket'] === 'reasignacion' && \App\Services\ReasignacionService::disponible(Database::getInstance())) {
+            $rs = new \App\Services\ReasignacionService(Database::getInstance());
+            $reasig = $rs->deTicket($id);
+            if ($reasig !== null) {
+                $jefeFicha = (string) ($reasig['jefe_ficha'] ?: ($ticket['solicitante_jefe_ficha'] ?? ''));
+                $st = Database::getInstance()->prepare('SELECT email FROM usuarios WHERE ficha = ?');
+                $st->execute([$jefeFicha]);
+                $reasig += [
+                    'es_supervisor' => $esTi && $rs->esSupervisorDe($user, $reasig),
+                    'puede_atender' => $esTi && $rs->puedeAtender($user, $reasig),
+                    'agentes'       => $esTi ? $rs->agentesPara($reasig, $user) : [],
+                    'jefe_sugerido' => ['ficha' => $jefeFicha, 'email' => (string) ($reasig['jefe_email'] ?: $st->fetchColumn())],
+                    'forms'         => $rs->formsUrl(),
+                ];
+            }
+        }
         $this->view('tickets/show', [
             'title'        => $ticket['folio'],
+            'reasig'       => $reasig,
             'instGestion'  => $instGestion,
             'instElegida'  => $instElegida,
             'ticket'       => $ticket,

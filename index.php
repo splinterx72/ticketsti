@@ -10,6 +10,8 @@ declare(strict_types=1);
 
 use App\Config\Database;
 use App\Controllers\MesaController;
+use App\Controllers\ReasignacionController;
+use App\Controllers\AutorizacionController;
 use App\Controllers\ContratoController;
 use App\Controllers\ImportarController;
 use App\Controllers\ResguardoController;
@@ -156,6 +158,9 @@ if (!$installMode) {
     $router->get('/verificar-correo', [VerificacionController::class, 'show']);
     $router->post('/verificar-correo', [VerificacionController::class, 'send']);
     $router->get('/verificar/{token}', [VerificacionController::class, 'confirm']);
+    // Autorización del jefe para una reasignación de equipo (enlace del correo, sin sesión).
+    $router->get('/reasignacion/{token}', [AutorizacionController::class, 'show']);
+    $router->post('/reasignacion/{token}', [AutorizacionController::class, 'responder']);
     $router->post('/verificar/{token}', [VerificacionController::class, 'verify']);
 
     // Portal del trabajador.
@@ -202,6 +207,10 @@ if (!$installMode) {
     $router->get('/mesa', [MesaController::class, 'index']);
     $router->post('/mesa', [MesaController::class, 'store']);
     $router->post('/mesa/trabajador', [MesaController::class, 'registrarTrabajador']);
+    $router->post('/tickets/{id}/reasignacion/jefe', [ReasignacionController::class, 'jefe']);
+    $router->post('/tickets/{id}/reasignacion/formulario', [ReasignacionController::class, 'formulario']);
+    $router->post('/tickets/{id}/reasignacion/verificar', [ReasignacionController::class, 'verificar']);
+    $router->post('/tickets/{id}/reasignacion/geca', [ReasignacionController::class, 'geca']);
     $router->post('/mesa/siguiente', [MesaController::class, 'siguiente']);
     $router->post('/mesa/{id}/tomar', [MesaController::class, 'tomar']);
     $router->post('/mesa/{id}/cerrar', [MesaController::class, 'cerrar']);
@@ -264,6 +273,7 @@ if (!$installMode) {
     $router->post('/ti/plantillas/{id}/eliminar', [PlantillaController::class, 'destroy']);
     $router->get('/ti/correo', [CorreoController::class, 'index']);
     $router->post('/ti/correo', [CorreoController::class, 'save']);
+    $router->post('/ti/correo/reasignacion', [CorreoController::class, 'formsReasignacion']);
     $router->get('/ti/correo/logo', [CorreoController::class, 'verLogo']);
     $router->post('/ti/correo/logo', [CorreoController::class, 'logo']);
     $router->post('/ti/correo/logo/borrar', [CorreoController::class, 'quitarLogo']);

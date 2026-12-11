@@ -9,6 +9,10 @@ declare(strict_types=1);
  * @return array<string, array{fecha: string, cambios: list<string>, sql?: string}>
  */
 return [
+    '2026.12.11-15' => ['fecha' => '2026-12-11', 'cambios' => [
+        'Ticket tipo "Reasignación de equipo" con etapas: el supervisor pide la autorización al jefe (correo con botones Autorizo / No autorizo), el agente envía el formulario (Forms), verifica con evidencia y captura en el GECA; se cierra solo cuando la carga del GECA trae el equipo aceptado.',
+        'Plantillas de correo del proceso (editables, no se borran), enlace del Forms en Gestión › Correo y Remedy, recordatorios al jefe a los 2 y 4 días, historial de reasignaciones en la ficha del equipo.',
+    ], 'sql' => '2026-12-11_reasignacion.sql'],
     '2026.12.11-14' => ['fecha' => '2026-12-11', 'cambios' => [
         'Nuevo ticket: una ficha que no existe primero se avisa (por si se escribió mal) con botón "Registrarlo" que lleva al alta de la Mesa.',
     ]],

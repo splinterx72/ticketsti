@@ -26,6 +26,7 @@ completo.
 | `2026-12-10_recibe_correos.sql` | Mesa de Tickets | Correo del trabajador | Si el trabajador recibe o no correos de sus tickets (`usuarios.recibe_correos`) |
 | `2026-12-11_folio_sistema.sql` | Mesa de Tickets | Folio GLPI / Zammad | De qué sistema es el folio externo del ticket (`tickets.folio_sistema`) |
 | `2026-12-11_alta_trabajador.sql` | Mesa de Tickets | Alta rápida de trabajador | Trabajadores que TI registra a mano y siguen pendientes en GECA (`usuarios.alta_ti_por`, `alta_ti_en`) |
+| `2026-12-11_reasignacion.sql` | Mesa de Tickets | Reasignación de equipo | Ticket tipo reasignación con etapas (`reasignaciones`), plantillas de correo con clave (`plantillas_correo.clave`) |
 
 ## Cómo aplicar una migración (phpMyAdmin en cPanel)
 

@@ -128,6 +128,7 @@ if (!function_exists('tipo_label')) {
             'formateos'               => 'Formateos',
             'bajas'                   => 'Bajas',
             'altas'                   => 'Altas',
+            'reasignacion'            => 'Reasignación de equipo',
             default                   => $tipo,
         };
     }

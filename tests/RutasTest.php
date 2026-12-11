@@ -13,6 +13,7 @@ const RUTAS_SIN_SESION = [
     'RegistroController'  => '*',
     'VerificacionController' => '*',
     'AdminLocalController'   => '*',
+    'AutorizacionController' => '*',          // enlace único del jefe (reasignación de equipo)
     'AvisoController'        => ['imagen'],   // pública solo para avisos "para todos" vigentes (AvisoService::imagenVisible)
 ];
 

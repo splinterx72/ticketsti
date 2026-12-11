@@ -25,6 +25,7 @@ final class Catalog
         'solicitud'               => 'Solicitud (instalación, acceso, cambio)',
         'garantia'                => 'Garantía de hardware',
         'formateo'                => 'Solicitud de formateo (requiere autorización firmada)',
+        'reasignacion'            => 'Reasignación de equipo (asignar un equipo a un usuario)',
         'actualizacion_ubicacion' => 'Actualización de ubicación',
         'tarea'                   => 'Tarea (TI)',
         'actualizaciones'         => 'Actualizaciones (TI)',
@@ -36,7 +37,7 @@ final class Catalog
     ];
 
     /** Tipos que puede elegir un trabajador al crear un ticket. */
-    public const TIPOS_USUARIO = ['incidencia', 'solicitud', 'garantia', 'formateo'];
+    public const TIPOS_USUARIO = ['incidencia', 'solicitud', 'garantia', 'formateo', 'reasignacion'];
 
     /**
      * Tipos que solo TI usa en sus propios tickets (trabajo de campo). Admiten
@@ -139,7 +140,7 @@ final class Catalog
     {
         return self::departamentoIdPorNombre(match ($tipo) {
             'garantia'                => self::DEPTO_GARANTIAS,
-            'actualizacion_ubicacion', 'levantamiento', 'bajas', 'altas' => self::DEPTO_RESGUARDOS,
+            'actualizacion_ubicacion', 'levantamiento', 'bajas', 'altas', 'reasignacion' => self::DEPTO_RESGUARDOS,
             default                   => self::DEPTO_SOPORTE,
         });
     }

@@ -148,6 +148,31 @@ $dl = static function (array $pairs): string {
             <?php endif; ?>
         </div>
 
+        <?php if (!empty($reasignaciones)): ?>
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white fw-semibold"><i class="bi bi-arrow-left-right me-1"></i>Reasignaciones (<?= e(count($reasignaciones)) ?>)</div>
+                <div class="list-group list-group-flush">
+                    <?php foreach ($reasignaciones as $ra): ?>
+                        <a href="<?= e(url('/tickets/' . (int) $ra['ticket_id'] . '#reasignacion')) ?>" class="list-group-item list-group-item-action small">
+                            <div class="d-flex justify-content-between gap-2">
+                                <div>
+                                    <span class="font-monospace text-body-secondary"><?= e($ra['folio']) ?></span>
+                                    <div><?= e($ra['anterior_nombre'] ?: 'Sin resguardante') ?> <i class="bi bi-arrow-right"></i> <strong><?= e($ra['nuevo_nombre']) ?></strong> (<?= e($ra['nuevo_ficha']) ?>)</div>
+                                    <div class="text-body-secondary">
+                                        <?= $ra['respondido_en'] ? ($ra['respuesta'] === 'autorizado' ? 'Autorizó ' : 'No autorizó ') . e($ra['jefe_nombre'] ?: $ra['jefe_ficha']) . ' el ' . e(fecha_mx((string) $ra['respondido_en'], false)) : 'Sin respuesta del jefe' ?>
+                                        <?= $ra['folio_geca'] ? ' · GECA ' . e($ra['folio_geca']) : '' ?>
+                                        <?= $ra['aceptado_en'] ? ' · aceptado ' . e(fecha_mx((string) $ra['aceptado_en'], false)) : '' ?>
+                                    </div>
+                                    <?php if ($ra['motivo']): ?><div class="text-body-secondary text-truncate" style="max-width: 32rem;">Motivo: <?= e($ra['motivo']) ?></div><?php endif; ?>
+                                </div>
+                                <span class="badge flex-shrink-0 align-self-start <?= $ra['etapa'] === 'aceptado_geca' ? 'text-bg-success' : ($ra['etapa'] === 'rechazado' ? 'text-bg-danger' : 'text-bg-primary') ?>"><?= e(\App\Services\ReasignacionService::ETAPAS[$ra['etapa']] ?? $ra['etapa']) ?></span>
+                            </div>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        <?php endif; ?>
+
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white fw-semibold"><i class="bi bi-ticket-detailed me-1"></i>Historial de tickets (<?= e(count($tickets)) ?>)</div>
             <?php if ($tickets === []): ?>

@@ -163,7 +163,8 @@ $turnoTxt = static fn (array $t): string => $t['turno'] ?: $t['folio'];
                             <div class="col-sm-6">
                                 <label class="form-label small fw-semibold mb-1" for="tipo_ticket">Tipo</label>
                                 <select class="form-select form-select-sm" id="tipo_ticket" name="tipo_ticket">
-                                    <?php foreach (['incidencia' => 'Incidencia', 'solicitud' => 'Orden de servicio / solicitud', 'garantia' => 'Garantía'] as $k => $label): ?>
+                                    <?php foreach (['incidencia' => 'Incidencia', 'solicitud' => 'Orden de servicio / solicitud', 'garantia' => 'Garantía']
+                                        + (\App\Services\ReasignacionService::disponible(\App\Config\Database::getInstance()) ? ['reasignacion' => 'Reasignación de equipo'] : []) as $k => $label): ?>
                                         <option value="<?= e($k) ?>" <?= $v('tipo_ticket', 'incidencia') === $k ? 'selected' : '' ?>><?= e($label) ?></option>
                                     <?php endforeach; ?>
                                 </select>

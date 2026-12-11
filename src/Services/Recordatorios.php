@@ -28,6 +28,13 @@ final class Recordatorios
     public function ejecutar(string $hoy): array
     {
         $enviados = $this->adminLocal($hoy) + $this->tareasPorVencer($hoy);
+        try {
+            $reasig = new ReasignacionService($this->pdo);
+            $enviados += $reasig->recordatorios();
+            $reasig->confirmarConGeca();
+        } catch (Throwable $e) {
+            error_log('[Recordatorios][Reasignación] ' . $e->getMessage());
+        }
         $this->pdo->prepare(
             'INSERT INTO sistema_estado (clave, valor) VALUES (?, ?) ON DUPLICATE KEY UPDATE valor = VALUES(valor)'
         )->execute([self::ESTADO, $hoy]);

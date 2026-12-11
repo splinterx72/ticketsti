@@ -37,7 +37,8 @@ final class PlantillaService
     {
         return $this->pdo->query(
             'SELECT p.*, u.nombre AS creado_por_nombre FROM plantillas_correo p LEFT JOIN usuarios u ON u.id = p.creado_por'
-            . ($soloActivas ? ' WHERE p.activa = 1' : '') . ' ORDER BY p.nombre'
+            // Para enviar a mano no se ofrecen las del proceso de reasignación (las manda el propio proceso).
+            . ($soloActivas ? ' WHERE p.activa = 1' . (ReasignacionService::disponible($this->pdo) ? ' AND p.clave IS NULL' : '') : '') . ' ORDER BY p.nombre'
         )->fetchAll();
     }
 
@@ -91,7 +92,8 @@ final class PlantillaService
 
     public function eliminar(int $id): void
     {
-        $this->pdo->prepare('DELETE FROM plantillas_correo WHERE id = ?')->execute([$id]);
+        // Las del proceso de reasignación (con clave) no se borran: solo se editan.
+        $this->pdo->prepare('DELETE FROM plantillas_correo WHERE id = ?' . (ReasignacionService::disponible($this->pdo) ? ' AND clave IS NULL' : ''))->execute([$id]);
     }
 
     /**

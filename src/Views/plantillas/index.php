@@ -20,6 +20,7 @@
                 <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
                     <strong class="text-truncate"><?= e($p['nombre']) ?></strong>
                     <?php if ((int) $p['activa'] !== 1): ?><span class="badge text-bg-secondary">Inactiva</span><?php endif; ?>
+                    <?php if (!empty($p['clave'])): ?><span class="badge text-bg-info flex-shrink-0" title="La usa el proceso de reasignación de equipo. Variables: {usuario} {ficha_usuario} {jefe} {serie} {motivo} {agente} {supervisor} {formulario} {folio} {fecha}">Reasignación</span><?php endif; ?>
                 </div>
                 <div class="card-body small">
                     <div class="fw-semibold mb-1"><?= e($p['asunto']) ?></div>
@@ -28,10 +29,12 @@
                 <?php if ($gestiona): ?>
                     <div class="card-footer bg-white d-flex justify-content-end gap-2">
                         <a class="btn btn-sm btn-outline-primary" href="<?= e(url('/ti/plantillas/' . (int) $p['id'] . '/editar')) ?>">Editar</a>
+                        <?php if (empty($p['clave'])): ?>
                         <form method="post" action="<?= e(url('/ti/plantillas/' . (int) $p['id'] . '/eliminar')) ?>" class="m-0" data-confirm="¿Eliminar la plantilla «<?= e($p['nombre']) ?>»?">
                             <?= csrf_field() ?>
                             <button class="btn btn-sm btn-link text-danger" type="submit">Eliminar</button>
                         </form>
+                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
             </div>

@@ -201,6 +201,9 @@ final class TicketService
         if (!in_array($tipo, Catalog::TIPOS_USUARIO, true) && !($tiposTi && $esTipoTi)) {
             $errors[] = 'Selecciona el tipo de ticket.';
         }
+        if ($tipo === 'reasignacion' && !ReasignacionService::disponible($this->pdo)) {
+            $errors[] = 'Falta importar la migración 2026-12-11_reasignacion.sql para usar Reasignación de equipo.';
+        }
         $categoriaId = null;
         if ($categorias->disponible()) {
             try {
@@ -382,6 +385,9 @@ final class TicketService
             $this->guardarAdjuntos($id, null, $userId, false, $archivos);
             if ($tipo === 'formateo') {
                 (new FormatoService($this->pdo))->emitir($id, $user);
+            }
+            if ($tipo === 'reasignacion') {
+                (new ReasignacionService($this->pdo))->crearParaTicket($id, $userId, $descripcion);
             }
             if ($esTipoTi) {
                 // Ticket propio de TI: queda asignado a quien lo levanta, con sus equipos.

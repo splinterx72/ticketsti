@@ -55,6 +55,19 @@
     </div>
 </div>
 
+<?php if (($formsReasignacion ?? null) !== null): ?>
+<form method="post" action="<?= e(url('/ti/correo/reasignacion')) ?>" class="card border-0 shadow-sm mt-4" id="forms">
+    <?= csrf_field() ?>
+    <div class="card-header bg-white fw-semibold"><i class="bi bi-ui-checks me-1"></i>Formulario de reasignación de equipo (Microsoft Forms)</div>
+    <div class="card-body">
+        <label class="form-label small" for="forms_url">Enlace que recibe el usuario en el correo «Reasignación de equipo: formulario del usuario»</label>
+        <input class="form-control font-monospace small" id="forms_url" name="forms_url" maxlength="1000" value="<?= e($formsReasignacion) ?>">
+        <div class="form-text">Para el enlace <strong>prellenado</strong> de Forms, cambia los valores de ejemplo por <code>{ficha}</code>, <code>{nombre}</code>, <code>{serie}</code> o <code>{folio}</code> y la app pone los datos reales. Vacío = <?= e(\App\Services\ReasignacionService::FORMS_POR_OMISION) ?>.</div>
+        <button class="btn btn-primary btn-sm mt-2" type="submit">Guardar enlace</button>
+    </div>
+</form>
+<?php endif; ?>
+
 <div class="card border-0 shadow-sm mt-4" id="logos">
     <div class="card-header bg-white fw-semibold"><i class="bi bi-image me-1"></i>Logo de los correos</div>
     <div class="card-body small text-body-secondary pb-2">

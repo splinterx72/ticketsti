@@ -28,10 +28,27 @@ final class CorreoController extends Controller
             'copias'        => $ajustes->copias(),
             'driver'        => (string) config('mail.driver', 'off'),
             'logos'         => new LogoCorreo(),
+            'formsReasignacion' => \App\Services\ReasignacionService::disponible($pdo) ? (new \App\Services\ReasignacionService($pdo))->formsUrl() : null,
             'instalaciones' => $pdo->query(
                 'SELECT i.id, i.nombre, i.remedy_activo, z.nombre AS zona FROM instalaciones i LEFT JOIN zonas z ON z.id = i.zona_id WHERE i.activo = 1 ORDER BY z.nombre, i.nombre'
             )->fetchAll(),
         ]);
+    }
+
+    /** POST /ti/correo/reasignacion: enlace del formulario (Microsoft Forms) de la reasignación de equipo. */
+    public function formsReasignacion(): void
+    {
+        $this->requireRole(['admin_ti']);
+        $this->verifyCsrf();
+        try {
+            (new \App\Services\ReasignacionService(Database::getInstance()))->guardarFormsUrl((string) ($_POST['forms_url'] ?? ''), (int) Auth::id());
+            Session::flash('success', 'Enlace del formulario guardado.');
+        } catch (ValidationException $e) {
+            foreach ($e->errors() as $error) {
+                Session::flash('danger', $error);
+            }
+        }
+        redirect('/ti/correo#forms');
     }
 
     public function save(): void

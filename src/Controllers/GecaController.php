@@ -108,6 +108,12 @@ final class GecaController extends Controller
         try {
             $service = new GecaSyncService(Database::getInstance());
             $result = $service->sync($target, $originalName, Auth::id());
+            try {
+                // Reasignaciones capturadas que la carga ya trae aceptadas: se cierran.
+                (new \App\Services\ReasignacionService(Database::getInstance()))->confirmarConGeca();
+            } catch (Throwable $e) {
+                error_log('[GECA][Reasignación] ' . $e->getMessage());
+            }
         } catch (GecaSyncException $e) {
             $error = $e->getMessage();
         } catch (PDOException $e) {
