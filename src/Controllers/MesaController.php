@@ -34,12 +34,8 @@ final class MesaController extends Controller
             throw new HttpException(503, 'Falta importar la migración 2026-12-09_mesa_tickets.sql. El Admin TI puede verla en Gestión › Diagnóstico.');
         }
         $user = Auth::user();
-        $instalaciones = $mesa->instalacionesDe($user);
-        if ($user['rol'] === 'admin_ti' && $instalaciones === []) {
-            $instalaciones = array_map(static fn (array $r): array => [
-                'id' => (int) $r['id'], 'nombre' => (string) $r['nombre'], 'clave' => MesaService::claveDe((string) $r['nombre'], $r['clave']),
-            ], $pdo->query('SELECT id, nombre, clave FROM instalaciones WHERE activo = 1 ORDER BY nombre')->fetchAll());
-        }
+        $destinos = $mesa->instalacionesMesa($user);
+        $instalaciones = $mesa->instalacionesFila($user);
         $ids = array_column($instalaciones, 'id');
         $sel = (int) ($_GET['inst'] ?? Session::get('mesa_inst', 0));
         if (!in_array($sel, $ids, true)) {
@@ -61,12 +57,13 @@ final class MesaController extends Controller
         $this->view('mesa/index', [
             'title'         => 'Mesa de Tickets',
             'instalaciones' => $instalaciones,
+            'destinos'      => $destinos,
             'sel'           => $sel,
             'q'             => $q,
             'resultados'    => $q !== '' && $trabajador === null ? $mesa->buscarTrabajadores($q) : [],
             'trabajador'    => $trabajador,
             'equipos'       => $equipos,
-            'catalogo'      => $sel > 0 ? $fisicas->catalogo([$sel]) : [],
+            'catalogo'      => $fisicas->catalogo(),
             'categorias'    => (new CategoriaService($pdo))->todas(true),
             'agentes'       => Catalog::agentes(),
             'exigeRemedy'   => $sel > 0 && (new CorreoAjustes($pdo))->exigeFolioRemedy($sel),
@@ -93,7 +90,7 @@ final class MesaController extends Controller
                 Session::flash('danger', $error);
             }
             $this->rememberInput(array_keys($in + ['descripcion' => '']));
-            redirect('/mesa?inst=' . (int) $in['mesa_instalacion_id'] . '&u=' . (int) $in['para_usuario_id']);
+            redirect('/mesa?u=' . (int) $in['para_usuario_id']);
         }
         Notifier::ticketCreado($r['id']);
         if ($r['asignado_a'] !== null) {
@@ -101,6 +98,11 @@ final class MesaController extends Controller
         }
         $turno = (string) Database::getInstance()->query('SELECT turno FROM tickets WHERE id = ' . (int) $r['id'])->fetchColumn();
         Session::flash('success', "Ticket {$r['folio']} levantado" . ($turno !== '' ? " · turno {$turno}" : '') . '.');
+        $mias = array_column((new MesaService(Database::getInstance()))->instalacionesFila(Auth::user()), 'id');
+        if (!in_array((int) $in['mesa_instalacion_id'], $mias, true)) {
+            Session::flash('info', 'El ticket quedó en la fila de esa instalación; aquí solo ves la fila de las tuyas.');
+            redirect('/mesa');
+        }
         redirect('/mesa?inst=' . (int) $in['mesa_instalacion_id']);
     }
 
@@ -119,8 +121,8 @@ final class MesaController extends Controller
         $this->verifyCsrf();
         $inst = (int) $this->input('inst');
         $mesa = new MesaService(Database::getInstance());
-        if (!in_array($inst, array_column($mesa->instalacionesDe(Auth::user()), 'id'), true) && Auth::user()['rol'] !== 'admin_ti') {
-            throw new HttpException(404, 'La instalación no existe.');
+        if (!in_array($inst, array_column($mesa->instalacionesFila(Auth::user()), 'id'), true)) {
+            throw new HttpException(404, 'La instalación no existe o no es tuya.');
         }
         $id = $mesa->siguiente($inst);
         if ($id === null) {
@@ -165,6 +167,7 @@ final class MesaController extends Controller
     {
         $svc = new TicketService(Database::getInstance());
         $t = $svc->find($id);
+        // Se toman solo tickets de las instalaciones propias (la fila que se ve).
         if (!TicketController::acceso(Auth::user(), $t)[1]) {
             throw new HttpException(404, 'El ticket no existe.');
         }

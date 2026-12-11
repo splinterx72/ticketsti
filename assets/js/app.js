@@ -391,6 +391,16 @@
         sel.addEventListener('change', function () { if (sel.form) { sel.form.submit(); } });
     });
 
+    // --- Mesa de Tickets: la instalación del ticket mueve la del selector de ubicación ---
+    document.querySelectorAll('select[data-sync-instalacion]').forEach(function (sel) {
+        var destino = document.getElementById(sel.getAttribute('data-sync-instalacion'));
+        if (!destino) { return; }
+        sel.addEventListener('change', function () {
+            destino.value = sel.value;
+            destino.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    });
+
     // --- Enviar correo con plantilla: copia asunto y mensaje de la plantilla elegida ---
     document.querySelectorAll('select[data-plantilla-destino]').forEach(function (sel) {
         var id = sel.getAttribute('data-plantilla-destino');

@@ -113,6 +113,47 @@ final class MesaService
     }
 
     /**
+     * Instalaciones para la Mesa: cualquier agente o supervisor levanta tickets
+     * en cualquier instalación activa; las suyas van primero (mia = true).
+     *
+     * @return list<array{id: int, nombre: string, clave: string, mia: bool}>
+     */
+    public function instalacionesMesa(array $user): array
+    {
+        $mias = array_column($this->instalacionesDe($user), 'id');
+        $rows = $this->pdo->query('SELECT id, nombre, clave FROM instalaciones WHERE activo = 1 ORDER BY nombre')->fetchAll();
+        $lista = array_map(static fn (array $r): array => [
+            'id' => (int) $r['id'], 'nombre' => (string) $r['nombre'], 'clave' => self::claveDe((string) $r['nombre'], $r['clave']),
+            'mia' => in_array((int) $r['id'], $mias, true),
+        ], $rows);
+        usort($lista, static fn (array $a, array $b): int => [$b['mia'], $a['nombre']] <=> [$a['mia'], $b['nombre']]);
+        return $lista;
+    }
+
+    /**
+     * Instalaciones cuya fila ve la persona: las suyas (agente o supervisión);
+     * el Admin TI, todas.
+     *
+     * @return list<array{id: int, nombre: string, clave: string, mia: bool}>
+     */
+    public function instalacionesFila(array $user): array
+    {
+        $todas = $this->instalacionesMesa($user);
+        if (($user['rol'] ?? '') === 'admin_ti') {
+            return $todas;
+        }
+        return array_values(array_filter($todas, static fn (array $i): bool => $i['mia']));
+    }
+
+    /** ¿Existe y está activa la instalación? */
+    public function instalacionActiva(int $id): bool
+    {
+        $st = $this->pdo->prepare('SELECT COUNT(*) FROM instalaciones WHERE id = ? AND activo = 1');
+        $st->execute([$id]);
+        return (int) $st->fetchColumn() === 1;
+    }
+
+    /**
      * Fila de la instalación: en espera (orden de atención), en atención y cerrados hoy.
      *
      * @return array{espera: list<array<string, mixed>>, atencion: list<array<string, mixed>>, cerrados: list<array<string, mixed>>}

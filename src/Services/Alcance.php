@@ -222,7 +222,7 @@ final class Alcance
         if (!Roles::esTi($user['rol'] ?? null)) {
             return false;
         }
-        if ($this->veTodo($user) || (int) ($ticket['agente_asignado_id'] ?? 0) === $uid) {
+        if ($this->veTodo($user) || (int) ($ticket['agente_asignado_id'] ?? 0) === $uid || (int) ($ticket['creado_por_id'] ?? 0) === $uid) {
             return true;
         }
         if ($ticket['instalacion_id'] === null) {
@@ -248,8 +248,8 @@ final class Alcance
             return ['1 = 1', []];
         }
         $ids = $this->instalacionesDe($uid);
-        $cond = ["{$a}.usuario_solicitante_id = ?", "{$a}.agente_asignado_id = ?", "{$a}.instalacion_id IS NULL"];
-        $params = [$uid, $uid];
+        $cond = ["{$a}.usuario_solicitante_id = ?", "{$a}.agente_asignado_id = ?", "{$a}.creado_por_id = ?", "{$a}.instalacion_id IS NULL"];
+        $params = [$uid, $uid, $uid];
         if ($ids !== []) {
             $cond[] = "{$a}.instalacion_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')';
             $params = array_merge($params, $ids);

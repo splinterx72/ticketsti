@@ -1,6 +1,7 @@
 <?php
 /**
- * @var list<array{id: int, nombre: string, clave: string}> $instalaciones
+ * @var list<array{id: int, nombre: string, clave: string, mia: bool}> $instalaciones
+ * @var list<array{id: int, nombre: string, clave: string, mia: bool}> $destinos  todas las activas (para levantar)
  * @var int $sel
  * @var string $q
  * @var list<array<string, mixed>> $resultados
@@ -17,6 +18,7 @@
 use App\Services\MesaService;
 
 $v = static fn (string $k, string $def = ''): string => (string) ($old[$k] ?? $def);
+$destino = (int) $v('mesa_instalacion_id', (string) ($sel ?: ($destinos[0]['id'] ?? 0)));
 $instNombre = array_column($instalaciones, 'nombre', 'id')[$sel] ?? '';
 $mios = array_values(array_filter($fila['atencion'], static fn (array $t): bool => (int) $t['agente_asignado_id'] === (int) $authUser['id']));
 $otros = array_values(array_filter($fila['atencion'], static fn (array $t): bool => (int) $t['agente_asignado_id'] !== (int) $authUser['id']));
@@ -47,9 +49,12 @@ $turnoTxt = static fn (array $t): string => $t['turno'] ?: $t['folio'];
     </div>
 </div>
 
-<?php if ($instalaciones === []): ?>
-    <div class="alert alert-info">Aún no tienes instalación asignada. Tu supervisor te asigna en Supervisión › Agentes.</div>
+<?php if ($destinos === []): ?>
+    <div class="alert alert-info">Aún no hay instalaciones dadas de alta. El Admin TI las crea en Supervisión › Ubicaciones.</div>
 <?php else: ?>
+<?php if ($instalaciones === []): ?>
+    <div class="alert alert-info small">Puedes levantar tickets en cualquier instalación, pero aún no tienes instalación asignada para ver su fila. Tu supervisor te asigna en Supervisión › Agentes.</div>
+<?php endif; ?>
 <div class="row g-3 mb-4">
     <?php foreach ([[count($fila['espera']), 'En espera', 'bi-hourglass-split', 'warning'], [count($fila['atencion']), 'En atención', 'bi-tools', 'primary'],
                     [count($mios), 'Míos en atención', 'bi-person-check', 'info'], [count($fila['cerrados']), 'Resueltos hoy', 'bi-check-circle', 'success']] as [$n, $etq, $ico, $color]): ?>
@@ -97,7 +102,16 @@ $turnoTxt = static fn (array $t): string => $t['turno'] ?: $t['folio'];
                     <form method="post" action="<?= e(url('/mesa')) ?>" class="needs-loading" novalidate>
                         <?= csrf_field() ?>
                         <input type="hidden" name="para_usuario_id" value="<?= e($trabajador['id']) ?>">
-                        <input type="hidden" name="mesa_instalacion_id" value="<?= e($sel) ?>">
+                        <label class="form-label small fw-semibold mb-1" for="mesa_instalacion_id">Instalación del ticket</label>
+                        <select class="form-select form-select-sm mb-2" id="mesa_instalacion_id" name="mesa_instalacion_id" data-sync-instalacion="reportada_instalacion_id">
+                            <?php foreach ([1 => 'Mis instalaciones', 0 => 'Otras instalaciones'] as $mia => $grupo):
+                                $del = array_filter($destinos, static fn (array $i): bool => $i['mia'] === (bool) $mia);
+                                if ($del === []) { continue; } ?>
+                                <optgroup label="<?= e($grupo) ?>">
+                                    <?php foreach ($del as $i): ?><option value="<?= e($i['id']) ?>" <?= $i['id'] === $destino ? 'selected' : '' ?>><?= e($i['nombre']) ?></option><?php endforeach; ?>
+                                </optgroup>
+                            <?php endforeach; ?>
+                        </select>
 
                         <span class="form-label small fw-semibold d-block mb-1">Llegó por</span>
                         <div class="d-flex flex-wrap gap-1 mb-2">
@@ -164,7 +178,7 @@ $turnoTxt = static fn (array $t): string => $t['turno'] ?: $t['folio'];
                             <div class="mt-2">
                                 <?= partial('ubicacion_picker', [
                                     'catalogo' => $catalogo, 'prefijo' => 'reportada', 'requerido' => false, 'refPlaceholder' => 'Ej. cubículo 14',
-                                    'sel' => ['instalacion_id' => $sel, 'ubicacion_fisica_id' => $v('reportada_ubicacion_fisica_id'), 'nivel_id' => $v('reportada_nivel_id'),
+                                    'sel' => ['instalacion_id' => $destino, 'ubicacion_fisica_id' => $v('reportada_ubicacion_fisica_id'), 'nivel_id' => $v('reportada_nivel_id'),
                                               'ala' => $v('reportada_ala'), 'referencia' => $v('reportada_referencia')],
                                 ]) ?>
                             </div>

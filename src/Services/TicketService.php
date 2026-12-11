@@ -178,9 +178,9 @@ final class TicketService
                 throw new ValidationException(['El trabajador no existe o está inactivo.']);
             }
             $mesaInst = (int) ($in['mesa_instalacion_id'] ?? 0);
-            $mias = array_column($mesaSvc->instalacionesDe($user), 'id');
-            if (!in_array($mesaInst, $mias, true) && ($user['rol'] ?? '') !== 'admin_ti') {
-                throw new ValidationException(['Elige una de tus instalaciones para la Mesa de Tickets.']);
+            // Cualquier agente o supervisor levanta en cualquier instalación activa.
+            if (!$mesaSvc->instalacionActiva($mesaInst)) {
+                throw new ValidationException(['Elige la instalación donde se levanta el ticket.']);
             }
         }
         if ($para > 0 && $para !== $userId) {

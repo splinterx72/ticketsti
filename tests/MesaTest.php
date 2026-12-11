@@ -85,7 +85,15 @@ function test_mesa_valida_instalacion_asigna_y_guarda_contacto(): void
     $t = ['id' => $trab];
     $svc = new TicketService($pdo);
 
-    assert_throws(ValidationException::class, fn () => $svc->create($ag, mesa_form($t, $otra)), 'instalación ajena no');
+    assert_throws(ValidationException::class, fn () => $svc->create($ag, mesa_form($t, 999999)), 'instalación inexistente no');
+    $ajeno = $svc->create($ag, mesa_form($t, $otra));
+    assert_eq((int) scalar('SELECT instalacion_id FROM tickets WHERE id = ?', [$ajeno['id']]), $otra, 'cualquier agente levanta en cualquier instalación');
+    $tk = $svc->find($ajeno['id']);
+    assert_true((new \App\Services\Alcance($pdo))->puedeVerTicket($ag, $tk), 'y ve el ticket que levantó');
+    assert_true(in_array($otra, array_column((new MesaService($pdo))->instalacionesMesa($ag), 'id'), true), 'la Mesa ofrece todas las instalaciones');
+    assert_eq((new MesaService($pdo))->instalacionesMesa($ag)[0]['id'], $inst, 'las suyas primero');
+    assert_eq(array_column((new MesaService($pdo))->instalacionesFila($ag), 'id'), [$inst], 'la fila solo muestra las suyas');
+    assert_eq((new MesaService($pdo))->siguiente($inst), null, 'el de la otra instalación no entra a su fila');
     assert_throws(ValidationException::class, fn () => $svc->create(usuario('66666'), mesa_form($t, $inst)), 'un trabajador no usa la mesa');
 
     $r = $svc->create($ag, mesa_form($t, $inst, ['asignar' => 'yo', 'correo_trabajador' => 'nuevo@empresa.com', 'ext_trabajador' => '12345',
