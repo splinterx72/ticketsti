@@ -4,6 +4,7 @@
  * @var array{id: int, ficha: string, nombre: string} $trab   trabajador (el del ticket o el de la ficha escrita)
  * @var list<array<string, mixed>> $equipos   equipos de ese trabajador
  * @var list<array<string, mixed>> $catalogo
+ * @var array{email: string, telefono_ext: string, registrado: bool, recibe: bool} $contacto
  * @var array<string, string> $old
  */
 use App\Services\MesaService;
@@ -82,6 +83,12 @@ $equipoSel = (int) $v('equipo_id', $mismoTrab ? (string) ($t['equipo_id'] ?? 0) 
             </div>
         </div>
         <div class="col-lg-5">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white fw-semibold">Contacto de <?= e($trab['nombre']) ?></div>
+                <div class="card-body pb-1">
+                    <?= partial('contacto_trabajador', ['contacto' => $contacto, 'old' => $old, 'chico' => true]) ?>
+                </div>
+            </div>
             <div class="card border-0 shadow-sm mb-4">
                 <div class="card-header bg-white fw-semibold">Equipo de <?= e($trab['nombre']) ?></div>
                 <div class="card-body">

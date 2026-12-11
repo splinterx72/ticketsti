@@ -638,6 +638,11 @@ final class Notifier
             $stmt->execute([(int) ($t['agente_asignado_id'] ?? 0)]);
             $agente = $stmt->fetchColumn();
             $t['agente_email'] = $agente !== false ? $agente : null;
+            // El trabajador pidió no recibir correos: se conserva para mostrarlo a TI, pero no se le envía nada.
+            $t['solicitante_email_mostrar'] = $t['solicitante_email'] ?? null;
+            if ((int) ($t['solicitante_recibe'] ?? 1) === 0) {
+                $t['solicitante_email'] = null;
+            }
             return $t;
         } catch (Throwable $e) {
             error_log('[Correo] ' . $e->getMessage());
@@ -667,7 +672,8 @@ final class Notifier
             // Solicitante
             'Solicitante' => (string) $t['solicitante_nombre'],
             'Ficha'       => (string) $t['solicitante_ficha'],
-            'Correo'      => (string) ($t['solicitante_email'] ?? '—'),
+            'Correo'      => (string) ($t['solicitante_email_mostrar'] ?? $t['solicitante_email'] ?? '—')
+                . ((int) ($t['solicitante_recibe'] ?? 1) === 0 ? ' (pidió no recibir correos)' : ''),
             'Extensión'   => (string) ($t['solicitante_ext'] ?? '—'),
         ];
         if (!empty($t['solicitante_celular'])) {

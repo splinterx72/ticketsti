@@ -58,6 +58,11 @@ $monitor = match ($t['componente_afectado']) {
                     <?php if (!empty($t['canal']) && $t['canal'] !== 'portal'): ?>
                         · por <strong class="text-body"><?= e(\App\Services\MesaService::CANALES[$t['canal']] ?? $t['canal']) ?></strong>
                     <?php endif; ?>
+                    <?php if ($esTi): ?>
+                        · <?= (int) ($t['solicitante_recibe'] ?? 1) === 0
+                            ? '<span class="badge text-bg-secondary"><i class="bi bi-envelope-slash me-1"></i>No recibe correos</span>'
+                            : (!empty($t['solicitante_email']) ? '<i class="bi bi-envelope me-1"></i>' . e($t['solicitante_email']) : '<span class="text-body-secondary">sin correo</span>') ?>
+                    <?php endif; ?>
                     <?php if (!empty($t['reporta_nombre'])): ?>
                         · reportó <strong class="text-body"><?= e($t['reporta_nombre']) ?></strong><?= !empty($t['reporta_ext']) ? ' (ext. ' . e($t['reporta_ext']) . ')' : '' ?>
                     <?php endif; ?>

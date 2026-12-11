@@ -31,6 +31,7 @@ final class TicketController extends Controller
         'componente_afectado', 'hostname_reportado',
         'reportada_instalacion_id', 'reportada_ubicacion_fisica_id', 'reportada_nivel_id', 'reportada_ala', 'reportada_referencia',
         'para_usuario_id', 'categoria_id', 'equipos_series', 'tarea_asignacion_id',
+        'correo_trabajador', 'ext_trabajador', 'recibe_correos',
     ];
 
     public function index(): void
@@ -153,6 +154,7 @@ final class TicketController extends Controller
             'jefes'       => $jefes,
             'supervisa'   => $supervisa,
             'para'        => $para,
+            'contacto'    => $para !== null && Auth::hasRole(Roles::TI) ? $service->contactoDe((int) $para['id']) : null,
             'tipos'       => array_intersect_key(Catalog::TIPOS, array_flip(Catalog::TIPOS_USUARIO)),
             'prioridades' => Auth::hasRole(Roles::TI)
                 ? Catalog::PRIORIDADES
@@ -232,6 +234,7 @@ final class TicketController extends Controller
             'ticket'   => $t,
             'trab'     => $trab,
             'equipos'  => $svc->equiposDeUsuario((int) $trab['id']),
+            'contacto' => $svc->contactoDe((int) $trab['id']),
             'catalogo' => (new UbicacionFisicaService($pdo))->catalogo(),
         ]);
     }
@@ -248,7 +251,7 @@ final class TicketController extends Controller
         }
         $in = [];
         foreach (['titulo', 'tipo_ticket', 'ficha', 'equipo_id', 'componente_afectado', 'canal', 'reporta_nombre', 'reporta_ext',
-                  'reportada_instalacion_id', 'reportada_ubicacion_fisica_id', 'reportada_nivel_id', 'reportada_ala', 'reportada_referencia'] as $k) {
+                  'correo_trabajador', 'ext_trabajador', 'recibe_correos', 'reportada_instalacion_id', 'reportada_ubicacion_fisica_id', 'reportada_nivel_id', 'reportada_ala', 'reportada_referencia'] as $k) {
             $in[$k] = $this->input($k);
         }
         $in['descripcion'] = is_string($_POST['descripcion'] ?? null) ? (string) $_POST['descripcion'] : '';
@@ -262,6 +265,24 @@ final class TicketController extends Controller
             redirect('/tickets/' . $id . '/editar?ficha=' . rawurlencode($in['ficha']));
         }
         redirect('/tickets/' . $id);
+    }
+
+    /**
+     * Personal al que se puede asignar el ticket (su instalación o uno mismo),
+     * más quien lo tiene ahora si ya no está en esa lista.
+     *
+     * @param array<string, mixed> $ticket
+     * @return list<array{id: int, nombre: string}>
+     */
+    private static function asignablesDe(array $ticket): array
+    {
+        $lista = (new \App\Services\Alcance(Database::getInstance()))
+            ->asignables($ticket['instalacion_id'] !== null ? (int) $ticket['instalacion_id'] : null, Auth::user());
+        $actual = (int) ($ticket['agente_asignado_id'] ?? 0);
+        if ($actual > 0 && !in_array($actual, array_column($lista, 'id'), true)) {
+            $lista[] = ['id' => $actual, 'nombre' => (string) ($ticket['agente_nombre'] ?? 'Asignado actual')];
+        }
+        return $lista;
     }
 
     public function show(int $id): void
@@ -289,7 +310,7 @@ final class TicketController extends Controller
             'sla'          => $esTi ? (new \App\Services\SlaService(Database::getInstance()))->estado($ticket) : null,
             'estados'      => $esTi ? Catalog::estados() : [],
             'departamentos' => $esTi ? Catalog::departamentos() : [],
-            'agentes'      => $esTi ? Catalog::agentes() : [],
+            'agentes'      => $esTi ? self::asignablesDe($ticket) : [],
             'categorias'   => (new \App\Services\CategoriaService(Database::getInstance()))->todas(),
             'equiposTi'    => $service->equiposDelTicket($id),
             'formatos'     => modulo('formatos') ? (new \App\Services\FormatoService(Database::getInstance()))->deTicket($id) : [],

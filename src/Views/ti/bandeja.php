@@ -13,6 +13,7 @@
 $vistas = [
     'abiertos'      => ['Abiertos', $resumen['abiertos'] ?? 0, 'bi-inbox'],
     'mios'          => ['Asignados a mí', $resumen['mios'] ?? 0, 'bi-person-check'],
+    'levantados'    => ['Levantados por mí', $resumen['levantados'] ?? 0, 'bi-pencil-square'],
     'sin_asignar'   => ['Sin asignar', $resumen['sin_asignar'] ?? 0, 'bi-person-dash'],
     'sla'           => ['Fuera de tiempo', $resumen['sla'] ?? 0, 'bi-alarm'],
     'sin_instalacion' => ['Sin instalación', $resumen['sin_instalacion'] ?? 0, 'bi-question-circle'],

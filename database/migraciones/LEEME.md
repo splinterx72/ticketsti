@@ -23,6 +23,7 @@ completo.
 | `2026-12-07_equipos_contrato.sql` | Equipos de una tarea | Equipos x Contrato | Contratos con vigencia y renovación, sus equipos (aunque no estén en el GECA), seguimiento al vencer (ubicado, carta de baja, pase de salida, retirado) y sus documentos; módulo `contratos` |
 | `2026-12-08_tarea_equipos_archivo.sql` | Equipos x Contrato | Tareas con datos del Excel | La lista de equipos de una tarea acepta series fuera del inventario y guarda los datos del archivo de cada una |
 | `2026-12-09_mesa_tickets.sql` | Tareas con datos del Excel | Mesa de Tickets | Clave corta por instalación, turno del día por instalación (KM45-DIC-10-007), canal, quién reporta y tomas fuera de turno |
+| `2026-12-10_recibe_correos.sql` | Mesa de Tickets | Correo del trabajador | Si el trabajador recibe o no correos de sus tickets (`usuarios.recibe_correos`) |
 
 ## Cómo aplicar una migración (phpMyAdmin en cPanel)
 

@@ -183,6 +183,85 @@ final class Alcance
         return $ids;
     }
 
+    /**
+     * Personal de TI vigente en la instalación: agentes (base o préstamo),
+     * supervisores y coordinadores de su zona. Solo cuentas activas de TI.
+     *
+     * @return list<array{id: int, nombre: string}>
+     */
+    public function miembrosDe(int $instalacionId, ?string $fecha = null): array
+    {
+        $fecha ??= date('Y-m-d');
+        $key = 'm|' . $instalacionId . '|' . $fecha;
+        if (isset($this->cache[$key])) {
+            return $this->cache[$key];
+        }
+        $stmt = $this->pdo->prepare(
+            'SELECT u.id, u.nombre FROM usuarios u
+              WHERE u.activo = 1 AND u.registrado = 1 AND u.rol IN (' . Roles::sqlIn(Roles::TI) . ') AND u.id IN (
+                    SELECT x.agente_id FROM agente_instalaciones x WHERE x.instalacion_id = :i AND ' . self::VIGENTE . '
+                    UNION SELECT y.supervisor_id FROM supervisor_instalaciones y WHERE y.instalacion_id = :i2
+                          AND (y.desde IS NULL OR y.desde <= :f3) AND (y.hasta IS NULL OR y.hasta >= :f4))
+              ORDER BY u.nombre'
+        );
+        $stmt->execute(['i' => $instalacionId, 'f' => $fecha, 'f2' => $fecha, 'i2' => $instalacionId, 'f3' => $fecha, 'f4' => $fecha]);
+        $lista = [];
+        foreach ($stmt->fetchAll() as $r) {
+            $lista[(int) $r['id']] = ['id' => (int) $r['id'], 'nombre' => (string) $r['nombre']];
+        }
+        foreach ((new ZonaService($this->pdo))->coordinadoresDe($instalacionId, $fecha) as $c) {
+            $lista[$c['id']] ??= ['id' => $c['id'], 'nombre' => $c['nombre']];
+        }
+        $lista = array_values($lista);
+        usort($lista, static fn (array $a, array $b): int => strcmp($a['nombre'], $b['nombre']));
+        return $this->cache[$key] = $lista;
+    }
+
+    /**
+     * A quién puede asignar el actor un ticket de esa instalación: al personal
+     * de TI de la instalación o a sí mismo. Sin instalación: el personal de sus
+     * propias instalaciones. El Admin TI, a cualquiera de TI.
+     *
+     * @param array<string, mixed> $actor
+     * @return list<array{id: int, nombre: string}>
+     */
+    public function asignables(?int $instalacionId, array $actor): array
+    {
+        if ($this->veTodo($actor)) {
+            $rows = $this->pdo->query('SELECT id, nombre FROM usuarios WHERE activo = 1 AND registrado = 1 AND rol IN (' . Roles::sqlIn(Roles::TI) . ') ORDER BY nombre')->fetchAll();
+            return array_map(static fn (array $a): array => ['id' => (int) $a['id'], 'nombre' => (string) $a['nombre']], $rows);
+        }
+        $uid = (int) $actor['id'];
+        $ids = $instalacionId !== null && $instalacionId > 0 ? [$instalacionId] : $this->instalacionesDe($uid);
+        $lista = [];
+        foreach ($ids as $i) {
+            foreach ($this->miembrosDe((int) $i) as $m) {
+                $lista[$m['id']] = $m;
+            }
+        }
+        $lista[$uid] ??= ['id' => $uid, 'nombre' => (string) ($actor['nombre'] ?? 'Yo')];
+        $lista = array_values($lista);
+        usort($lista, static fn (array $a, array $b): int => strcmp($a['nombre'], $b['nombre']));
+        return $lista;
+    }
+
+    /**
+     * Compañeros de TI: quienes comparten alguna instalación vigente con el
+     * usuario (incluido él). Sirve para ver los tickets que levantaron.
+     *
+     * @return list<int>
+     */
+    public function companerosDe(int $usuarioId): array
+    {
+        $ids = [$usuarioId => true];
+        foreach ($this->instalacionesDe($usuarioId) as $i) {
+            foreach ($this->miembrosDe((int) $i) as $m) {
+                $ids[$m['id']] = true;
+            }
+        }
+        return array_keys($ids);
+    }
+
     /** @param array<string, mixed> $user */
     public function veTodo(array $user): bool
     {
@@ -203,6 +282,10 @@ final class Alcance
             return false;
         }
         if ($this->veTodo($user) || (int) ($ticket['agente_asignado_id'] ?? 0) === $uid || (int) ($ticket['creado_por_id'] ?? 0) === $uid) {
+            return true;
+        }
+        // Lo levantó un compañero de mi instalación (aunque sea en otra).
+        if ((int) ($ticket['creado_por_id'] ?? 0) > 0 && in_array((int) $ticket['creado_por_id'], $this->companerosDe($uid), true)) {
             return true;
         }
         if ($ticket['instalacion_id'] === null) {
@@ -228,8 +311,10 @@ final class Alcance
             return ['1 = 1', []];
         }
         $ids = $this->instalacionesDe($uid);
-        $cond = ["{$a}.usuario_solicitante_id = ?", "{$a}.agente_asignado_id = ?", "{$a}.creado_por_id = ?", "{$a}.instalacion_id IS NULL"];
-        $params = [$uid, $uid, $uid];
+        $comp = $this->companerosDe($uid);
+        $cond = ["{$a}.usuario_solicitante_id = ?", "{$a}.agente_asignado_id = ?", "{$a}.instalacion_id IS NULL",
+                 "{$a}.creado_por_id IN (" . implode(',', array_fill(0, count($comp), '?')) . ')'];
+        $params = array_merge([$uid, $uid], $comp);
         if ($ids !== []) {
             $cond[] = "{$a}.instalacion_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')';
             $params = array_merge($params, $ids);

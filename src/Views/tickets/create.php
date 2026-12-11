@@ -10,6 +10,7 @@
  * @var array<string, string> $old
  * @var list<array{id: int, nombre: string, ficha: string, ver_todos: bool, hasta: ?string}> $jefes  quienes me autorizaron
  * @var array{id: int, nombre: string, ficha: string}|null $para  a nombre de quién (null = yo)
+ * @var array{email: string, telefono_ext: string, registrado: bool, recibe: bool}|null $contacto  solo si TI levanta a nombre de otro
  * @var bool $supervisa  todo TI: puede levantar a nombre de cualquier trabajador
  * @var list<array{id: int, nombre: string, descripcion: ?string}> $categorias
  * @var array<string, string> $tiposTi  tipos que solo TI usa en sus propios tickets (varios equipos)
@@ -84,6 +85,14 @@ if ($hasOld) {
 <form method="post" action="<?= e(url('/tickets')) ?>" id="ticketForm" class="needs-loading" enctype="multipart/form-data" novalidate>
     <?= csrf_field() ?>
     <input type="hidden" name="para_usuario_id" value="<?= (int) ($para['id'] ?? 0) ?>">
+    <?php if ($contacto !== null): ?>
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white fw-semibold"><i class="bi bi-envelope me-1"></i>Contacto de <?= e($para['nombre']) ?></div>
+            <div class="card-body pb-1">
+                <?= partial('contacto_trabajador', ['contacto' => $contacto, 'old' => $old ?? []]) ?>
+            </div>
+        </div>
+    <?php endif; ?>
     <div class="row g-4">
         <div class="col-lg-7">
             <div class="card border-0 shadow-sm">

@@ -215,6 +215,27 @@ final class MesaService
         return ['folio' => (string) $t['folio'], 'fuera_de_turno' => $fuera, 'siguiente' => $fuera ? (string) ($primero['turno'] ?: $primero['folio']) : null];
     }
 
+    /**
+     * Tickets abiertos que la persona levantó a nombre de otros (en cualquier instalación).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function levantadosPor(int $usuarioId): array
+    {
+        $st = $this->pdo->prepare(
+            'SELECT t.id, t.folio, t.turno, t.titulo, s.nombre AS solicitante, i.nombre AS instalacion, a.nombre AS agente, es.nombre AS estado
+               FROM tickets t
+               JOIN usuarios s ON s.id = t.usuario_solicitante_id
+               JOIN estados es ON es.id = t.estado_id
+               LEFT JOIN usuarios a ON a.id = t.agente_asignado_id
+               LEFT JOIN instalaciones i ON i.id = t.instalacion_id
+              WHERE t.creado_por_id = ? AND es.es_cierre = 0
+              ORDER BY t.creado_en DESC LIMIT 50'
+        );
+        $st->execute([$usuarioId]);
+        return $st->fetchAll();
+    }
+
     /** Id del siguiente en la fila de la instalación (o null). */
     public function siguiente(int $instalacionId): ?int
     {

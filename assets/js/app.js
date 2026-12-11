@@ -401,6 +401,25 @@
         });
     });
 
+    // --- Mesa: "Al guardar" solo ofrece al personal de la instalación elegida ---
+    document.querySelectorAll('select[data-filtra-inst]').forEach(function (sel) {
+        var origen = document.getElementById(sel.getAttribute('data-filtra-inst'));
+        if (!origen) { return; }
+        var filtrar = function () {
+            var inst = origen.value;
+            Array.prototype.forEach.call(sel.options, function (op) {
+                var lista = op.getAttribute('data-inst');
+                if (lista === null) { return; }
+                var vale = lista === '*' || (' ' + lista + ' ').indexOf(' ' + inst + ' ') !== -1;
+                op.hidden = !vale;
+                op.disabled = !vale;
+                if (!vale && op.selected) { sel.value = 'fila'; }
+            });
+        };
+        origen.addEventListener('change', filtrar);
+        filtrar();
+    });
+
     // --- Enviar correo con plantilla: copia asunto y mensaje de la plantilla elegida ---
     document.querySelectorAll('select[data-plantilla-destino]').forEach(function (sel) {
         var id = sel.getAttribute('data-plantilla-destino');

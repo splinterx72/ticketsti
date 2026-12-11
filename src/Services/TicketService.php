@@ -83,9 +83,11 @@ final class TicketService
         $conCat = (new CategoriaService($this->pdo))->disponible();
         $catSel = $conCat ? ', cat.nombre AS categoria_nombre, cat.descripcion AS categoria_descripcion' : ', NULL AS categoria_nombre, NULL AS categoria_descripcion';
         $catJoin = $conCat ? ' LEFT JOIN categorias cat ON cat.id = t.categoria_id' : '';
+        $recibe = self::recibeCorreosDisponible($this->pdo) ? 's.recibe_correos' : '1';
         $stmt = $this->pdo->prepare(
             'SELECT t.*,
                     s.nombre AS solicitante_nombre, s.ficha AS solicitante_ficha, s.email AS solicitante_email,
+                    ' . $recibe . ' AS solicitante_recibe, s.registrado AS solicitante_registrado,
                     s.telefono_ext AS solicitante_ext, s.celular AS solicitante_celular,
                     s.jefe_nombre AS solicitante_jefe, s.jefe_ficha AS solicitante_jefe_ficha,
                     cp.nombre AS creado_por_nombre, cp.email AS creado_por_email, cp.telefono_ext AS creado_por_ext, cp.celular AS creado_por_celular,
@@ -306,12 +308,20 @@ final class TicketService
         if ($asignar === 'yo') {
             $asignarA = (int) $user['id'];
         } elseif (ctype_digit($asignar) && (int) $asignar > 0) {
-            $st = $this->pdo->prepare('SELECT id FROM usuarios WHERE id = ? AND activo = 1 AND rol IN (' . Roles::sqlIn(Roles::TI) . ')');
-            $st->execute([(int) $asignar]);
-            $asignarA = ($ag = $st->fetchColumn()) !== false ? (int) $ag : null;
-            if ($asignarA === null) {
-                $errors[] = 'El agente elegido no es válido.';
+            foreach ((new Alcance($this->pdo))->asignables($mesaInst, $user) as $ag) {
+                if ($ag['id'] === (int) $asignar) {
+                    $asignarA = $ag['id'];
+                }
             }
+            if ($asignarA === null) {
+                $errors[] = 'Solo puedes asignar el ticket a personal de TI de esa instalación o a ti.';
+            }
+        }
+
+        // Contacto del trabajador cuando TI levanta a su nombre (Mesa o Nuevo ticket).
+        $contactoTi = $esTi && $creadoPor !== null;
+        if ($contactoTi) {
+            $errors = array_merge($errors, $this->erroresCorreo($userId, (string) ($in['correo_trabajador'] ?? '')));
         }
 
         if ($errors !== []) {
@@ -355,8 +365,9 @@ final class TicketService
                     $reportaNombre !== '' ? $reportaNombre : null, $reportaExt !== '' ? $reportaExt : null, $id,
                 ]);
             }
-            if ($mesa) {
-                $this->actualizarContacto($userId, (string) ($in['correo_trabajador'] ?? ''), (string) ($in['ext_trabajador'] ?? ''));
+            if ($contactoTi) {
+                $this->actualizarContacto($userId, (string) ($in['correo_trabajador'] ?? ''), (string) ($in['ext_trabajador'] ?? ''),
+                    isset($in['recibe_correos']) && $in['recibe_correos'] !== '' ? $in['recibe_correos'] === '1' : null);
             }
             if ($equipo !== null && $fisica !== null) {
                 // La ubicación física real del equipo siempre refleja el último reporte.
@@ -593,13 +604,18 @@ final class TicketService
         $agenteId = (int) ($in['agente_asignado_id'] ?? 0);
         $agenteNuevo = null;
         if ($agenteId > 0) {
-            foreach (Catalog::agentes() as $a) {
+            // Solo al personal de TI de la instalación del ticket o a uno mismo.
+            $instTicket = $ticket['instalacion_id'] !== null ? (int) $ticket['instalacion_id'] : null;
+            foreach ((new Alcance($this->pdo))->asignables($instTicket, $agente) as $a) {
                 if ($a['id'] === $agenteId) {
                     $agenteNuevo = $a;
                 }
             }
+            if ($agenteNuevo === null && $agenteId === (int) ($ticket['agente_asignado_id'] ?? 0)) {
+                $agenteNuevo = ['id' => $agenteId, 'nombre' => (string) ($ticket['agente_nombre'] ?? '')];
+            }
             if ($agenteNuevo === null) {
-                $errors[] = 'El agente seleccionado no es válido.';
+                $errors[] = 'Solo puedes asignar el ticket a personal de TI de su instalación o a ti.';
             }
         }
         // Categoría: TI la corrige si quien levantó el ticket eligió otra.
@@ -812,11 +828,23 @@ final class TicketService
         if (mb_strlen($reportaNombre) > 150 || mb_strlen($reportaExt) > 30) {
             $errors[] = 'El nombre o la extensión de quien reporta son demasiado largos.';
         }
+        // Contacto del trabajador (correo, extensión y si recibe correos).
+        $correo = mb_strtolower(trim((string) ($in['correo_trabajador'] ?? '')));
+        $errors = array_merge($errors, $this->erroresCorreo($solicitanteId, $correo));
         if ($errors !== []) {
             throw new ValidationException($errors);
         }
+        $contacto = $this->contactoDe($solicitanteId);
+        $extNueva = self::cleanLine((string) ($in['ext_trabajador'] ?? ''));
+        $recibeNuevo = isset($in['recibe_correos']) && $in['recibe_correos'] !== '' ? $in['recibe_correos'] === '1' : null;
+        $contactoCambia = ($correo !== '' && $correo !== mb_strtolower($contacto['email']) && (!$contacto['registrado'] || $contacto['email'] === ''))
+            || ($extNueva !== '' && $extNueva !== $contacto['telefono_ext'])
+            || ($recibeNuevo !== null && $recibeNuevo !== $contacto['recibe'] && self::recibeCorreosDisponible($this->pdo));
 
         $cambios = [];
+        if ($contactoCambia) {
+            $cambios[] = 'contacto del trabajador' . ($recibeNuevo !== null && $recibeNuevo !== $contacto['recibe'] ? ($recibeNuevo ? ' (sí recibe correos)' : ' (no recibe correos)') : '');
+        }
         if ($titulo !== $ticket['titulo']) {
             $cambios[] = 'título';
         }
@@ -867,6 +895,9 @@ final class TicketService
                 $this->pdo->prepare('UPDATE tickets SET canal = ?, reporta_nombre = ?, reporta_ext = ? WHERE id = ?')
                     ->execute([$canal !== '' ? $canal : null, $reportaNombre !== '' ? $reportaNombre : null, $reportaExt !== '' ? $reportaExt : null, (int) $ticket['id']]);
             }
+            if ($contactoCambia) {
+                $this->actualizarContacto($solicitanteId, $correo, $extNueva, $recibeNuevo);
+            }
             $this->insertComment((int) $ticket['id'], (int) $actor['id'], '[Sistema] Datos corregidos por ' . $actor['nombre'] . ': ' . implode('; ', $cambios) . '.', false);
             $this->pdo->commit();
         } catch (Throwable $e) {
@@ -880,19 +911,69 @@ final class TicketService
      * Mesa de Tickets: guarda el correo y la extensión que dicta el trabajador
      * (el correo solo si es válido y nadie más lo usa; si no, se ignora).
      */
-    private function actualizarContacto(int $usuarioId, string $correo, string $ext): void
+    /** ¿Ya existe la columna usuarios.recibe_correos (migración 2026-12-10)? */
+    public static function recibeCorreosDisponible(PDO $pdo): bool
+    {
+        static $hay = null;
+        return $hay ??= (int) $pdo->query(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'usuarios' AND COLUMN_NAME = 'recibe_correos'"
+        )->fetchColumn() === 1;
+    }
+
+    /**
+     * Contacto del trabajador para los formularios de TI.
+     *
+     * @return array{email: string, telefono_ext: string, registrado: bool, recibe: bool}
+     */
+    public function contactoDe(int $usuarioId): array
+    {
+        $recibe = self::recibeCorreosDisponible($this->pdo) ? 'recibe_correos' : '1';
+        $st = $this->pdo->prepare("SELECT email, telefono_ext, registrado, {$recibe} AS recibe FROM usuarios WHERE id = ?");
+        $st->execute([$usuarioId]);
+        $r = $st->fetch() ?: [];
+        return [
+            'email' => (string) ($r['email'] ?? ''), 'telefono_ext' => (string) ($r['telefono_ext'] ?? ''),
+            'registrado' => (int) ($r['registrado'] ?? 0) === 1, 'recibe' => (int) ($r['recibe'] ?? 1) === 1,
+        ];
+    }
+
+    /**
+     * Revisa el correo que TI captura para el trabajador.
+     *
+     * @return list<string>
+     */
+    public function erroresCorreo(int $usuarioId, string $correo): array
     {
         $correo = mb_strtolower(trim($correo));
-        if ($correo !== '' && filter_var($correo, FILTER_VALIDATE_EMAIL) !== false && mb_strlen($correo) <= 150) {
-            $st = $this->pdo->prepare('SELECT 1 FROM usuarios WHERE email = ? AND id <> ?');
-            $st->execute([$correo, $usuarioId]);
-            if (!$st->fetchColumn()) {
-                $this->pdo->prepare('UPDATE usuarios SET email = ? WHERE id = ?')->execute([$correo, $usuarioId]);
-            }
+        if ($correo === '') {
+            return [];
+        }
+        if (filter_var($correo, FILTER_VALIDATE_EMAIL) === false || mb_strlen($correo) > 150) {
+            return ['El correo del trabajador no es válido.'];
+        }
+        $st = $this->pdo->prepare('SELECT ficha FROM usuarios WHERE email = ? AND id <> ?');
+        $st->execute([$correo, $usuarioId]);
+        $otra = $st->fetchColumn();
+        return $otra !== false ? ["Ese correo ya lo tiene registrado la ficha {$otra}."] : [];
+    }
+
+    /**
+     * Guarda correo, extensión y si recibe correos del trabajador. El correo de
+     * una cuenta ya activada no se toca (lo cambia el trabajador en Mi cuenta).
+     */
+    public function actualizarContacto(int $usuarioId, string $correo, string $ext, ?bool $recibe): void
+    {
+        $correo = mb_strtolower(trim($correo));
+        if ($correo !== '' && $this->erroresCorreo($usuarioId, $correo) === []) {
+            $this->pdo->prepare('UPDATE usuarios SET email = ? WHERE id = ? AND (registrado = 0 OR email IS NULL OR email = \'\')')
+                ->execute([$correo, $usuarioId]);
         }
         $ext = self::cleanLine($ext);
         if ($ext !== '' && mb_strlen($ext) <= 30) {
             $this->pdo->prepare('UPDATE usuarios SET telefono_ext = ? WHERE id = ?')->execute([$ext, $usuarioId]);
+        }
+        if ($recibe !== null && self::recibeCorreosDisponible($this->pdo)) {
+            $this->pdo->prepare('UPDATE usuarios SET recibe_correos = ? WHERE id = ?')->execute([$recibe ? 1 : 0, $usuarioId]);
         }
     }
 

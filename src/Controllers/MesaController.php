@@ -10,6 +10,7 @@ use App\Core\HttpException;
 use App\Core\Roles;
 use App\Core\Session;
 use App\Core\ValidationException;
+use App\Services\Alcance;
 use App\Services\Catalog;
 use App\Services\CategoriaService;
 use App\Services\Mail\CorreoAjustes;
@@ -65,20 +66,55 @@ final class MesaController extends Controller
             'equipos'       => $equipos,
             'catalogo'      => $fisicas->catalogo(),
             'categorias'    => (new CategoriaService($pdo))->todas(true),
-            'agentes'       => Catalog::agentes(),
+            'asignables'    => $this->asignablesPorInstalacion($destinos, $user),
+            'contacto'      => $trabajador ? (new TicketService($pdo))->contactoDe((int) $trabajador['id']) : ['email' => '', 'telefono_ext' => '', 'registrado' => false, 'recibe' => true],
+            'levantados'    => $mesa->levantadosPor((int) $user['id']),
             'exigeRemedy'   => $sel > 0 && (new CorreoAjustes($pdo))->exigeFolioRemedy($sel),
             'fila'          => $sel > 0 ? $mesa->fila($sel) : ['espera' => [], 'atencion' => [], 'cerrados' => []],
         ]);
     }
 
     /** POST /mesa: levanta el ticket a nombre del trabajador. */
+    /**
+     * Personal de TI al que se puede asignar, con las instalaciones donde vale
+     * ("*" = cualquiera, Admin TI).
+     *
+     * @param list<array{id: int}> $destinos
+     * @param array<string, mixed> $user
+     * @return list<array{id: int, nombre: string, insts: string}>
+     */
+    private function asignablesPorInstalacion(array $destinos, array $user): array
+    {
+        $alcance = new Alcance(Database::getInstance());
+        $out = [];
+        if ($alcance->veTodo($user)) {
+            foreach ($alcance->asignables(null, $user) as $a) {
+                $out[$a['id']] = $a + ['insts' => '*'];
+            }
+            return array_values($out);
+        }
+        $por = [];
+        foreach ($destinos as $d) {
+            foreach ($alcance->miembrosDe($d['id']) as $m) {
+                $out[$m['id']] = $m;
+                $por[$m['id']][] = $d['id'];
+            }
+        }
+        $lista = [];
+        foreach ($out as $id => $m) {
+            $lista[] = $m + ['insts' => implode(' ', $por[$id])];
+        }
+        usort($lista, static fn (array $a, array $b): int => strcmp($a['nombre'], $b['nombre']));
+        return $lista;
+    }
+
     public function store(): void
     {
         $this->requireRole(Roles::TI);
         $this->verifyCsrf();
         $in = ['mesa' => '1'];
         foreach (['para_usuario_id', 'mesa_instalacion_id', 'canal', 'reporta_nombre', 'reporta_ext', 'asignar', 'correo_trabajador',
-                  'ext_trabajador', 'tipo_ticket', 'prioridad', 'titulo', 'categoria_id', 'equipo_id', 'componente_afectado', 'hostname_reportado',
+                  'ext_trabajador', 'recibe_correos', 'tipo_ticket', 'prioridad', 'titulo', 'categoria_id', 'equipo_id', 'componente_afectado', 'hostname_reportado',
                   'reportada_instalacion_id', 'reportada_ubicacion_fisica_id', 'reportada_nivel_id', 'reportada_ala', 'reportada_referencia'] as $k) {
             $in[$k] = $this->input($k);
         }

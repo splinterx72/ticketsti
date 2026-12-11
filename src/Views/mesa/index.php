@@ -9,7 +9,9 @@
  * @var list<array<string, mixed>> $equipos
  * @var list<array<string, mixed>> $catalogo
  * @var list<array{id: int, nombre: string}> $categorias
- * @var list<array{id: int, nombre: string}> $agentes
+ * @var list<array{id: int, nombre: string, insts: string}> $asignables  personal de TI con sus instalaciones ("*" = todas)
+ * @var array{email: string, telefono_ext: string, registrado: bool, recibe: bool} $contacto
+ * @var list<array<string, mixed>> $levantados  abiertos que levanté (cualquier instalación)
  * @var array{espera: list<array<string, mixed>>, atencion: list<array<string, mixed>>, cerrados: list<array<string, mixed>>} $fila
  * @var bool $exigeRemedy
  * @var array<string, mixed> $authUser
@@ -124,10 +126,7 @@ $turnoTxt = static fn (array $t): string => $t['turno'] ?: $t['folio'];
                             <div class="col-7"><input class="form-control form-control-sm" name="reporta_nombre" maxlength="150" value="<?= e($v('reporta_nombre')) ?>" placeholder="Quién llama (si no es el trabajador)" aria-label="Quién reporta"></div>
                             <div class="col-5"><input class="form-control form-control-sm" name="reporta_ext" maxlength="30" value="<?= e($v('reporta_ext')) ?>" placeholder="Su extensión" aria-label="Extensión de quien reporta"></div>
                         </div>
-                        <div class="row g-2 mb-3">
-                            <div class="col-7"><input type="email" class="form-control form-control-sm" name="correo_trabajador" maxlength="150" value="<?= e($v('correo_trabajador', (string) ($trabajador['email'] ?? ''))) ?>" placeholder="Correo del trabajador (para avisarle)" aria-label="Correo del trabajador"></div>
-                            <div class="col-5"><input class="form-control form-control-sm" name="ext_trabajador" maxlength="30" value="<?= e($v('ext_trabajador', (string) ($trabajador['telefono_ext'] ?? ''))) ?>" placeholder="Ext. del trabajador" aria-label="Extensión del trabajador"></div>
-                        </div>
+                        <?= partial('contacto_trabajador', ['contacto' => $contacto, 'old' => $old, 'chico' => true]) ?>
 
                         <div class="row g-2 mb-2">
                             <div class="col-sm-6">
@@ -184,13 +183,14 @@ $turnoTxt = static fn (array $t): string => $t['turno'] ?: $t['folio'];
                             </div>
                         </details>
                         <label class="form-label small fw-semibold mb-1" for="asignar">Al guardar</label>
-                        <select class="form-select form-select-sm mb-3" id="asignar" name="asignar">
+                        <select class="form-select form-select-sm mb-1" id="asignar" name="asignar" data-filtra-inst="mesa_instalacion_id">
                             <option value="fila" <?= $v('asignar', 'fila') === 'fila' ? 'selected' : '' ?>>Dejarlo en la fila (por turno)</option>
                             <option value="yo" <?= $v('asignar') === 'yo' ? 'selected' : '' ?>>Lo atiendo yo ahora</option>
-                            <?php foreach ($agentes as $a): if ($a['id'] === (int) $authUser['id']) { continue; } ?>
-                                <option value="<?= e($a['id']) ?>" <?= $v('asignar') === (string) $a['id'] ? 'selected' : '' ?>>Asignar a <?= e($a['nombre']) ?></option>
+                            <?php foreach ($asignables as $a): if ($a['id'] === (int) $authUser['id']) { continue; } ?>
+                                <option value="<?= e($a['id']) ?>" data-inst="<?= e($a['insts']) ?>" <?= $v('asignar') === (string) $a['id'] ? 'selected' : '' ?>>Asignar a <?= e($a['nombre']) ?></option>
                             <?php endforeach; ?>
                         </select>
+                        <div class="form-text mt-0 mb-3">Solo aparece el personal de TI de la instalación del ticket.</div>
                         <div class="d-grid"><button class="btn btn-primary" type="submit"><span class="spinner-border spinner-border-sm me-1 d-none" aria-hidden="true"></span><i class="bi bi-send me-1"></i>Levantar ticket</button></div>
                     </form>
                 <?php endif; ?>
@@ -270,6 +270,23 @@ $turnoTxt = static fn (array $t): string => $t['turno'] ?: $t['folio'];
                             <span><span class="turno"><?= e($turnoTxt($t)) ?></span> <a href="<?= e(url('/tickets/' . (int) $t['id'])) ?>"><?= e($t['titulo']) ?></a>
                                 <?= (int) $t['fuera_de_turno'] === 1 ? '<span class="badge text-bg-warning">fuera de turno</span>' : '' ?></span>
                             <span class="text-body-secondary text-nowrap"><?= e($t['agente']) ?></span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4" id="levantados">
+            <div class="card-header bg-white fw-semibold"><i class="bi bi-pencil-square me-1"></i>Levantados por mí (abiertos, cualquier instalación)</div>
+            <?php if ($levantados === []): ?>
+                <div class="card-body small text-body-secondary">No tienes tickets abiertos levantados por ti.</div>
+            <?php else: ?>
+                <ul class="list-group list-group-flush small">
+                    <?php foreach ($levantados as $t): ?>
+                        <li class="list-group-item d-flex flex-wrap justify-content-between gap-2">
+                            <span><span class="turno"><?= e($turnoTxt($t)) ?></span> <a href="<?= e(url('/tickets/' . (int) $t['id'])) ?>"><?= e($t['titulo']) ?></a>
+                                <span class="text-body-secondary">· <?= e($t['solicitante']) ?></span></span>
+                            <span class="text-body-secondary text-nowrap"><?= e($t['instalacion'] ?? 'Sin instalación') ?> · <?= e($t['agente'] ?? 'en espera') ?> · <?= e($t['estado']) ?></span>
                         </li>
                     <?php endforeach; ?>
                 </ul>

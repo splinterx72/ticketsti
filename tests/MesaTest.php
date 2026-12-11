@@ -104,6 +104,8 @@ function test_mesa_valida_instalacion_asigna_y_guarda_contacto(): void
     assert_eq(scalar('SELECT telefono_ext FROM usuarios WHERE id = ?', [$trab]), '12345', 'y su extensión');
     assert_eq(scalar('SELECT reporta_nombre FROM tickets WHERE id = ?', [$r['id']]), 'Secretaria', 'quién reportó');
 
+    assert_throws(ValidationException::class, fn () => $svc->create($ag, mesa_form($t, $inst, ['asignar' => (string) $ag2['id']])), 'no se asigna a quien no es de la instalación');
+    asignar_agente($ag2['id'], $inst);
     $r2 = $svc->create($ag, mesa_form($t, $inst, ['asignar' => (string) $ag2['id']]));
     assert_eq((int) scalar('SELECT agente_asignado_id FROM tickets WHERE id = ?', [$r2['id']]), $ag2['id'], 'asignado a otro agente');
 }
@@ -137,4 +139,137 @@ function test_ti_edita_los_datos_del_ticket(): void
     assert_eq($t2['tipo_ticket'], 'solicitud', 'nuevo tipo');
     assert_eq($t2['canal'], 'presencial', 'nuevo canal');
     assert_eq((int) scalar("SELECT COUNT(*) FROM comentarios WHERE ticket_id = ? AND mensaje LIKE '[Sistema] Datos corregidos%'", [$r['id']]), 1, 'queda en la bitácora');
+}
+
+function test_mesa_companeros_ven_lo_que_levanta_uno_aunque_sea_en_otra_instalacion(): void
+{
+    $pdo = test_pdo();
+    $km = instalacion('KM 45');
+    $torre = instalacion('Torre');
+    $otra = instalacion('Laguna');
+    $a = usuario('AGA', 'agente_ti');
+    $b = usuario('AGB', 'agente_ti');
+    $sup = usuario('SUPK', 'supervisor');
+    $c = usuario('AGC', 'agente_ti');
+    asignar_agente($a['id'], $km);
+    asignar_agente($b['id'], $km);
+    asignar_supervisor($sup['id'], $km);
+    asignar_agente($c['id'], $otra);
+    $trab = usuario('70001');
+    $svc = new TicketService($pdo);
+    $r = $svc->create($a, mesa_form($trab, $torre));
+    $t = $svc->find($r['id']);
+    $alc = new \App\Services\Alcance($pdo);
+    assert_true($alc->puedeVerTicket($b, $t), 'el compañero de KM45 ve lo que levantó A en Torre');
+    assert_true($alc->puedeVerTicket($sup, $t), 'el supervisor de KM45 también');
+    assert_true(!$alc->puedeVerTicket($c, $t), 'alguien de otra instalación no');
+    [$w, $p] = $alc->filtroTicketsSql($b, 't');
+    assert_eq((int) scalar("SELECT COUNT(*) FROM tickets t WHERE t.id = ? AND {$w}", array_merge([$r['id']], $p)), 1, 'y aparece en su bandeja');
+    [$w, $p] = $alc->filtroTicketsSql($c, 't');
+    assert_eq((int) scalar("SELECT COUNT(*) FROM tickets t WHERE t.id = ? AND {$w}", array_merge([$r['id']], $p)), 0, 'no en la de otra instalación');
+    assert_eq(count((new MesaService($pdo))->levantadosPor($a['id'])), 1, 'A lo ve en "Levantados por mí"');
+    // En la fila de KM45 no aparece: es de Torre.
+    assert_eq((new MesaService($pdo))->siguiente($km), null, 'no entra a la fila de KM45');
+    assert_eq((new MesaService($pdo))->siguiente($torre), $r['id'], 'sí a la de Torre');
+}
+
+function test_asignar_solo_a_personal_de_la_instalacion_o_a_uno_mismo(): void
+{
+    $pdo = test_pdo();
+    $km = instalacion('KM 45');
+    $otra = instalacion('Laguna');
+    $a = usuario('AGA2', 'agente_ti');
+    $b = usuario('AGB2', 'agente_ti');
+    $c = usuario('AGC2', 'agente_ti');
+    $admin = usuario('ADM2', 'admin_ti');
+    asignar_agente($a['id'], $km);
+    asignar_agente($b['id'], $km);
+    asignar_agente($c['id'], $otra);
+    $svc = new TicketService($pdo);
+    $r = $svc->create($a, mesa_form(usuario('70002'), $km));
+    $base = static function (array $t, int $ag): array {
+        return ['estado_id' => (string) $t['estado_id'], 'prioridad' => $t['prioridad'], 'departamento_id' => (string) $t['departamento_id'],
+                'agente_asignado_id' => (string) $ag];
+    };
+    $t = $svc->find($r['id']);
+    assert_throws(ValidationException::class, fn () => $svc->manage($t, $a, $base($t, $c['id'])), 'a otro de otra instalación no');
+    assert_eq($svc->manage($t, $a, $base($t, $b['id'])), 1, 'a un compañero sí');
+    $t = $svc->find($r['id']);
+    assert_eq($svc->manage($t, $c, $base($t, $c['id'])), 1, 'cualquiera se lo asigna a sí mismo');
+    $t = $svc->find($r['id']);
+    assert_eq($svc->manage($t, $a, $base($t, $c['id'])), 0, 'dejar al asignado actual no es error');
+    assert_eq($svc->manage($t, $admin, $base($t, $b['id'])), 1, 'el Admin TI asigna a cualquiera');
+    $nombres = array_column((new \App\Services\Alcance($pdo))->asignables($km, $a), 'id');
+    sort($nombres);
+    $esperado = [$a['id'], $b['id']];
+    sort($esperado);
+    assert_eq($nombres, $esperado, 'la lista de asignables de KM45');
+}
+
+function test_contacto_del_trabajador_correo_y_recibe_correos(): void
+{
+    $pdo = test_pdo();
+    $km = instalacion('KM 45');
+    $a = usuario('AGA3', 'agente_ti');
+    asignar_agente($a['id'], $km);
+    $sinCuenta = ['id' => insert('usuarios', ['ficha' => '80001', 'nombre' => 'Sin Cuenta', 'rol' => 'usuario', 'registrado' => 0, 'activo' => 1])];
+    $activado = usuario('80002', 'usuario', 'activado@pemex.com');
+    usuario('80003', 'usuario', 'ocupado@pemex.com');
+    $svc = new TicketService($pdo);
+
+    assert_throws(ValidationException::class, fn () => $svc->create($a, mesa_form($sinCuenta, $km, ['correo_trabajador' => 'no-es-correo'])), 'correo inválido', 'no es válido');
+    assert_throws(ValidationException::class, fn () => $svc->create($a, mesa_form($sinCuenta, $km, ['correo_trabajador' => 'ocupado@pemex.com'])), 'correo de otra ficha', '80003');
+
+    $r = $svc->create($a, mesa_form($sinCuenta, $km, ['correo_trabajador' => 'Nuevo@Pemex.com', 'recibe_correos' => '0']));
+    assert_eq(scalar('SELECT email FROM usuarios WHERE id = ?', [$sinCuenta['id']]), 'nuevo@pemex.com', 'guarda el correo');
+    assert_eq((int) scalar('SELECT recibe_correos FROM usuarios WHERE id = ?', [$sinCuenta['id']]), 0, 'no recibe correos');
+    assert_eq((int) $svc->find($r['id'])['solicitante_recibe'], 0, 'el ticket lo sabe');
+
+    $svc->create($a, mesa_form($activado, $km, ['correo_trabajador' => 'otro@pemex.com']));
+    assert_eq(scalar('SELECT email FROM usuarios WHERE id = ?', [$activado['id']]), 'activado@pemex.com', 'a una cuenta activada no se le cambia el correo');
+
+    // Desde Nuevo ticket (no Mesa) también.
+    $r2 = $svc->create($a, ticket_form(['para_usuario_id' => (string) $sinCuenta['id'], 'recibe_correos' => '1']));
+    assert_eq((int) scalar('SELECT recibe_correos FROM usuarios WHERE id = ?', [$sinCuenta['id']]), 1, 'Nuevo ticket también lo cambia');
+    assert_eq((int) scalar('SELECT creado_por_id FROM tickets WHERE id = ?', [$r2['id']]), $a['id'], 'queda quién lo levantó');
+
+    // Editar: contacto.
+    $t = $svc->find($r['id']);
+    $n = $svc->editarDatos($t, $a, ['titulo' => $t['titulo'], 'descripcion' => $t['descripcion'], 'canal' => 'telefono', 'recibe_correos' => '0', 'ext_trabajador' => '5555']);
+    assert_eq($n, 1, 'un cambio: contacto');
+    assert_eq((int) scalar('SELECT recibe_correos FROM usuarios WHERE id = ?', [$sinCuenta['id']]), 0, 'editado');
+    assert_eq(scalar('SELECT telefono_ext FROM usuarios WHERE id = ?', [$sinCuenta['id']]), '5555', 'extensión editada');
+}
+
+function test_fila_robusta(): void
+{
+    $pdo = test_pdo();
+    $km = instalacion('KM 45');
+    $a = usuario('AGA4', 'agente_ti');
+    $b = usuario('AGB4', 'agente_ti');
+    asignar_agente($a['id'], $km);
+    asignar_agente($b['id'], $km);
+    $trab = usuario('90001');
+    $svc = new TicketService($pdo);
+    $mesa = new MesaService($pdo);
+    $r1 = $svc->create($a, mesa_form($trab, $km));
+    $r2 = $svc->create($a, mesa_form($trab, $km, ['asignar' => 'yo']));
+    $r3 = $svc->create($b, mesa_form($trab, $km, ['asignar' => (string) $a['id']]));
+    $f = $mesa->fila($km);
+    assert_eq(array_map('intval', array_column($f['espera'], 'id')), [$r1['id']], 'en espera solo el que quedó en la fila');
+    assert_eq(count($f['atencion']), 2, 'los asignados están en atención');
+    assert_eq((int) scalar('SELECT agente_asignado_id FROM tickets WHERE id = ?', [$r3['id']]), $a['id'], 'B se lo asignó a A');
+
+    // Dos toman el mismo: el segundo recibe aviso, no se duplica.
+    $mesa->tomar($r1['id'], $a);
+    assert_throws(ValidationException::class, fn () => $mesa->tomar($r1['id'], $b), 'ya lo tomó otro');
+    assert_eq((int) scalar('SELECT agente_asignado_id FROM tickets WHERE id = ?', [$r1['id']]), $a['id'], 'sigue con quien lo tomó primero');
+
+    // Cerrado no se toma.
+    $pdo->prepare('UPDATE tickets SET agente_asignado_id = NULL, estado_id = ? WHERE id = ?')->execute([\App\Services\Catalog::estadoIdPorNombre('Resuelto'), $r1['id']]);
+    assert_throws(ValidationException::class, fn () => $mesa->tomar($r1['id'], $b), 'cerrado no');
+
+    // Los turnos siguen la secuencia aunque se asignen al crear.
+    $turnos = array_map(static fn (int $id): string => (string) scalar('SELECT turno_num FROM tickets WHERE id = ?', [$id]), [$r1['id'], $r2['id'], $r3['id']]);
+    assert_eq($turnos, ['1', '2', '3'], 'consecutivo 1, 2, 3');
 }

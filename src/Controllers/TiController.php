@@ -43,7 +43,7 @@ final class TiController extends Controller
             'nivel'  => (int) ($_GET['nivel'] ?? 0),
             'q'      => trim((string) ($_GET['q'] ?? '')),
         ];
-        if (!in_array($f['vista'], ['abiertos', 'mios', 'sin_asignar', 'sla', 'sin_instalacion', 'discrepancias', 'cerrados', 'todos'], true)) {
+        if (!in_array($f['vista'], ['abiertos', 'mios', 'levantados', 'sin_asignar', 'sla', 'sin_instalacion', 'discrepancias', 'cerrados', 'todos'], true)) {
             $f['vista'] = 'abiertos';
         }
         if (!array_key_exists($f['tipo'], Catalog::TIPOS)) {
@@ -70,6 +70,10 @@ final class TiController extends Controller
                 break;
             case 'mios':
                 $where[] = 'es.es_cierre = 0 AND t.agente_asignado_id = ?';
+                $params[] = $me;
+                break;
+            case 'levantados':
+                $where[] = 'es.es_cierre = 0 AND t.creado_por_id = ?';
                 $params[] = $me;
                 break;
             case 'sin_asignar':
@@ -158,6 +162,7 @@ final class TiController extends Controller
                 SUM(es.es_cierre = 0) AS abiertos,
                 SUM(es.es_cierre = 0 AND t.agente_asignado_id IS NULL) AS sin_asignar,
                 SUM(es.es_cierre = 0 AND t.agente_asignado_id = ?) AS mios,
+                SUM(es.es_cierre = 0 AND t.creado_por_id = ?) AS levantados,
                 SUM(es.es_cierre = 0 AND t.discrepancia_ubicacion = 1) AS discrepancias,
                 SUM(es.es_cierre = 0 AND t.prioridad IN ('alta', 'critica')) AS urgentes,
                 SUM(es.es_cierre = 0 AND t.instalacion_id IS NULL) AS sin_instalacion,
@@ -165,7 +170,7 @@ final class TiController extends Controller
                FROM tickets t JOIN estados es ON es.id = t.estado_id
               WHERE {$scopeSql}"
         );
-        $resumen->execute([$me, ...$scopeParams]);
+        $resumen->execute([$me, $me, ...$scopeParams]);
 
         $instalaciones = [];
         if ($misInstalaciones !== []) {
